@@ -1,12 +1,15 @@
 ﻿[CmdletBinding()]
 param(
     [string]$PackageRoot = '',
-    [string]$SnapshotId = '2026-11-25'
+    [string]$SnapshotId = ''
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (-not $PackageRoot) { $PackageRoot = Split-Path -Parent $PSScriptRoot }
+if (-not $SnapshotId) {
+    $SnapshotId = (Get-Content -LiteralPath (Join-Path $PackageRoot 'SNAPSHOT_ID') -Raw -Encoding UTF8).Trim()
+}
 $PackageRoot = [System.IO.Path]::GetFullPath($PackageRoot)
 $SnapshotDir = Join-Path $PackageRoot ('snapshots\' + $SnapshotId)
 New-Item -ItemType Directory -Path $SnapshotDir -Force | Out-Null

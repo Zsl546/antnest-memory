@@ -156,7 +156,8 @@ $validateScript = Join-Path $PackageRoot 'installer\scripts\Install-NeuroBrain.p
 if ($LASTEXITCODE -ne 0) { Add-Error '安装器只读校验失败' }
 else { Add-Ok '安装器只读校验通过' }
 
-$manifest = Join-Path $PackageRoot 'snapshots\2026-11-25\manifest.sha256'
+$snapshotId = (Get-Content -LiteralPath (Join-Path $PackageRoot 'SNAPSHOT_ID') -Raw -Encoding UTF8).Trim()
+$manifest = Join-Path $PackageRoot ('snapshots\' + $snapshotId + '\manifest.sha256')
 if (Test-Path -LiteralPath $manifest) {
     $manifestErrors = 0
     foreach ($line in Get-Content -LiteralPath $manifest -Encoding UTF8) {

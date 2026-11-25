@@ -1,6 +1,6 @@
 # Neuro-Brain 本地记忆系统
 
-本仓库是 ZSL 本地 Codex 长期记忆系统的**源代码、文档、验证资产和 Windows 一键安装器**快照。版本：`1.0.0`。
+本仓库是 ZSL 本地 Codex 长期记忆系统的**源代码、文档、验证资产和 Windows 一键安装器**快照。版本：`1.0.1`。
 
 它不是个人记忆数据的备份：业务数据库、黑曜石投影、日志、缓存、备份和密钥不进入仓库。
 
@@ -8,7 +8,7 @@
 
 Windows 10/11 x64：
 
-1. 从 GitHub Release 下载 `neuro-brain-memory-system-v1.0.0.zip`，或下载仓库 ZIP。
+1. 从 GitHub Release 下载 `neuro-brain-memory-system-v1.0.1.zip`，或下载仓库 ZIP。
 2. 解压到普通目录，不要直接在 ZIP 内运行。
 3. 双击 `Install-NeuroBrain.cmd`。
 4. 同意 UAC；安装器会创建隔离环境、安装锁定依赖、准备 Neo4j/Qdrant、注册常驻服务并合并 Codex MCP 配置。

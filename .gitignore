@@ -15,6 +15,7 @@ service/config.ps1
 .env
 .env.*
 !.env.example
+!.env.full.example
 *.key
 key.txt
 secrets/
