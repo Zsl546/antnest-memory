@@ -1,0 +1,37 @@
+# MemOS 前额叶调度镜像（批次7 · 从验证过程反推，可重建）
+# 关键决策：用轻量 MemoryOS 基础包（去掉 [all] 的 539MB torch），
+#          离线 tokenizer（patch gpt2→character），连本地 Neo4j + Qdrant。
+FROM python:3.11-slim
+
+ENV PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    ENABLE_INTERNET=false
+
+WORKDIR /app
+
+# 1) 装 MemoryOS 本体（--no-deps 绕开 pip 回溯地狱），再按验证记录锁定自洽版本集
+RUN pip install --no-cache-dir --no-deps -i https://mirrors.aliyun.com/pypi/simple \
+      MemoryOS==2.0.33 && \
+    pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple \
+      'pydantic>=2,<3' pydantic-settings typing-inspection typing_extensions \
+      'numpy>=1.26,<3' 'sqlalchemy>=2,<3' 'httpx>=0.27' tenacity cachetools \
+      python-dateutil pymysql 'openai>=1.77,<2' prometheus-client concurrent-log-handler \
+      regex tqdm filelock fsspec packaging pyyaml requests \
+      'transformers==4.46.3' 'tokenizers==0.20.3' 'huggingface_hub==0.36.2' 'safetensors==0.4.5' \
+      charset_normalizer ollama httpcore h11 anyio sniffio \
+      scikit-learn chonkie jieba pika redis pymongo \
+      qdrant-client neo4j \
+      'fastapi==0.115.14' 'starlette==0.41.3' 'uvicorn[standard]>=0.30' \
+      2>&1 | tail -25
+
+# 2) 离线 tokenizer patch：MemOS config.py 硬编码 "gpt2" 会联网下载。
+#    改成 chonkie 内置 "character" tokenizer（零网络、零模型依赖）。
+RUN sed -i 's/"tokenizer_or_token_counter": "gpt2"/"tokenizer_or_token_counter": "character"/g' \
+      /usr/local/lib/python3.11/site-packages/memos/api/config.py && \
+    grep -c 'tokenizer_or_token_counter.*character' \
+      /usr/local/lib/python3.11/site-packages/memos/api/config.py
+
+EXPOSE 8001
+
+CMD ["bash", "-c", "python -m uvicorn memos.api.server_api:app --host 0.0.0.0 --port 8001"]

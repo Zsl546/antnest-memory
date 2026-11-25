@@ -1,0 +1,29 @@
+# 知识库独立管理者配置（新增文件；默认全关自动调度，不注册 cron）
+# TTL 策略依据用户 2026-11-22 拍板：精简提炼独立 / 90 天纯归档待审 / 120 天删除候选（人终审）
+version: 1
+
+# ---- TTL 阈值 ----
+compress_after_days: 90          # 未访问满 90 天 → 纯归档待审（compressed + pending_review，不生成摘要）
+delete_after_days: 120           # 未访问满 120 天 → delete_candidate（人终审确认才删）
+delete_erase_text: false         # false = 删除仅标记 + 审计报告，正文默认保留可恢复
+
+# ---- 精简提炼（独立功能：自动 + 手动，与 TTL 解耦）----
+auto_distill_enabled: true       # 默认开：入库后由 --tick 先 run distill_pending
+distill_batch_limit: 20          # 单次自动提炼上限（有界，防 token 爆炸）
+
+# ---- 审计与调度（默认不自动跑）----
+audit_enabled: true              # compress / delete / reject 写 JSONL 审计
+auto_schedule_enabled: false     # 总开关：false 时 CLI --forever 之外无任何后台调度
+compress_interval_seconds: 3600  # 仅 --forever 显式启动时：压缩每小时
+expire_interval_seconds: 86400   # 仅 --forever 显式启动时：过期每天
+
+# ---- 结构（确定性目录命名，非内容语义）----
+distilled_subfolder: "提炼摘要"  # 摘要写入的子目录名
+audit_dir: "_kb_audit"
+audit_filename: "audit.jsonl"
+skip_global_curated: true        # 全局精选层长期复用 → 跳过 TTL
+skip_summary_nodes: true         # 摘要节点不再参与 TTL（防压缩链）
+
+# ---- 抽取式摘要降级参数（无语义判断）----
+extractive_max_sentences: 3
+extractive_max_chars: 240

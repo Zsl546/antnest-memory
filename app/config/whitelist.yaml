@@ -1,0 +1,19 @@
+# 网络采集白名单（allowlist，非 blacklist）
+# 仅抓取明确列出的站点；不在名单 = 直接拒绝（能力安全，结构强制，非 prompt 请求）
+# 依据：设计文档 §10.1 / 落地清单 §6.3
+version: 1
+user_agent: "neuro-brain-collector/1.0"
+respect_robots_txt: true          # 严格遵守 robots.txt（技术层约束，不等同法律授权）
+request_interval_s: 2.0           # 限速，礼貌抓取（秒）
+
+# 允许集合：host + path_prefix 联合匹配；新增站点需主理人确认版权/授权后追加
+allowed:
+  - host: "www.workbuddy.cn"
+    path_prefix: "/space/d/"
+    note: "用户显式授权的知识资料库页面"
+
+# 禁止项（显式，纵深防御）：登录/付费/个人敏感页，命中即拒绝，优先级高于 allowed
+denied_path_patterns:
+  - "/login"
+  - "/pay"
+  - "/admin"

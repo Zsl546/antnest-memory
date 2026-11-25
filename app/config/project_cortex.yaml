@@ -1,0 +1,9 @@
+# 项目向量库大脑行为策略（新增，不改 projects.yaml 现有值）
+# 依据：设计 §10 / §14；管家拍板：提交落点 = global_curated（全局精选层）
+version: 1
+submit_target: global_curated   # 提交落点：global_curated=全局精选层(默认) | self=落回本项目库
+top_k: 8                        # 每项目每次呈递最多召回条数
+max_workers: 4                  # 跨项目召回有界并行上限（本地 FS，无外部配额）
+relevance_judge_enabled: false  # 认领语义复核开关；无真实 LLM 时必须 false（不伪造语义判断）
+max_output_items: 12            # RRF 融合后产出上限（与 FusionConfig.max_results 对齐）
+max_redistill: 2                # 循环 B 重提炼迭代预算（>2 转 NEED_HUMAN）

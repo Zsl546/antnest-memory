@@ -1,0 +1,32 @@
+# TTL（生存时间）/ judge 预算 / 闸门置信度
+# 依据：设计文档 §10.3 + 落地清单 §6.1（以 2026-11-22 管家节点变更为准）
+version: 1
+compress_after_days: 90             # 未访问满 90 天 → 自动压缩 + pending_review（后审抽检，可驳回）
+delete_after_days: 120              # 未访问满 120 天 → delete_candidate → 人终审确认才删
+judge_confidence_min: 0.6           # 低于此升级人终审
+judge_daily_token_cap: 200000       # judge 日 token 上限（降本硬闸）
+judge_parallel: 4                   # 有界并行上限
+max_redisistill: 2                  # 终审驳回重判上限（防打转）
+dispose:
+  # 2026-11-22：压缩改为时间触发自动执行（后审抽检），不再列前置人审；高危仍须人终审
+  require_human_for: ["DELETE", "PROMOTE"]
+  delete_erase_text: false          # DELETE 仅标记 + 墓碑，可恢复
+judge_backend: "fast_llm"           # fast_llm（默认）| system_one（可选升级）
+
+# 【纯加法·批次9】codex 输出回写审核策略（新增段；以上原字段语义不变）
+output_review:
+  enabled: true
+  default_project: "default"
+  criteria: "OUTPUT_REVIEW_CRITERIA"
+  min_conf: 0.6
+  judge_timeout_s: 8
+  risk_map:
+    process_log: ROUTINE
+    code_artifact: ROUTINE
+    fact: ROUTINE
+    decision: DECISION
+    conclusion: DECISION
+    commitment: CRITICAL
+  escalate_on: ["PROMOTE", "DELETE"]
+  auto_commit_routine: true
+  curated_needs_human: true

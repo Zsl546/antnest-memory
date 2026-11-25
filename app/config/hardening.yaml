@@ -1,0 +1,91 @@
+# 神经大脑长期隐患补强配置（纯加法）
+# 唯一权威规格：02-design/长期隐患根治与缓解-补强设计.md §3.4
+# 纪律：默认全关/保守；enabled=false 时系统行为与今天逐字一致。
+# 零污染：db_path 留空=沿用调用方注入的连接，禁止默认写 data/ 或 ~/.neuro-brain。
+# 【全开关通电 2026-11-25】S2/S3/A3/S5/S6/A7 全部 enabled=true，并由
+# scheduler / brain / neuro_ingest / hardening_daemon 真实消费（不再是僵尸开关）。
+# 【真实落地 2026-11-25】按用户指令「关掉保险，全部真实落地」：
+# stale_scan.dry_run / provenance_gc.dry_run / container.require_apply_flag 全部关闭；
+# scheduler.tick 的 S5 撤销写死的 dry_run=True，恢复 enforce 默认真实执行。
+# 治理动作真实写库（S5 清理 / S6 标 orphaned / A2 写 stale_candidate / TTL 压缩），
+# daemon 的 --apply 显式确认门控按设计保留。
+version: 1
+enabled: true
+
+paths:
+  db_path: ""          # 空=沿用注入连接；禁止默认写生产目录
+  log_path: ""         # 审计/就绪日志；空=stdout
+
+snapshot:              # S1 WAL 事件日志 + 启动回放
+  enabled: true
+  replay_on_init: true
+  max_events: 100000
+  keep_events_after_compact: 20000
+
+ttl_selfheal:          # S2 TTL 启动补跑【全开：scheduler.tick 消费】
+  enabled: true
+  catch_up_after_days: 1.0
+  first_run_baseline: true
+  max_catch_up_per_start: 1
+
+fingerprint_index:     # S3 LSH 指纹预筛【全开：brain.remember 消费】
+  enabled: true
+  bands: 8
+  strict_recall: true
+  max_token_postings: 200
+
+outbox_guard:          # S5 outbox 容量/老化/清理【全开：scheduler.tick 消费】
+  enabled: true
+  max_pending: 10000
+  max_age_days: 30.0
+  max_attempts: 12
+  retain_done_days: 7.0
+  prune_batch: 500
+
+provenance_gc:         # S6 孤儿 provenance 扫描【全开：scheduler.tick 消费】
+  enabled: true
+  dry_run: false         # 真实落地：标 orphaned + 写 provenance_gc_log
+  stale_after_days: 90.0
+  batch_size: 500
+
+feedback:              # A1 反馈采集【档0通电：neuro_correct 旁路写真实信号】
+  enabled: true
+
+stale_scan:            # A2 确定性陈旧候选扫描【档0通电：scheduler.tick 调用】
+  enabled: true
+  dry_run: false         # 真实落地：写 stale_candidate（仍不自动纠错、不改 memories）
+  stale_age_days: 180.0
+
+dedup:                 # A3 去重阈值配置化【全开：brain.remember 消费 adaptive】
+  jaccard_threshold: 0.6
+  hamming_threshold: 5
+  adaptive_enabled: true
+
+fusion:                # A4 融合后重排【档0通电：出口重排 + 真实 feedback_fn】
+  strategy: feedback   # rrf | freshness | longtail | feedback
+  freshness_weight: 0.3
+  longtail_weight: 0.2
+  feedback_weight: 0.4
+  half_life_days: 30.0
+
+review_queue:          # A5 人审队列容量/老化/归档
+  enabled: true
+  max_pending: 5000
+  max_age_days: 30.0
+
+judge_audit:           # A6 判定审计【档0通电：零 Key 诚实记 model_id=none】
+  enabled: true
+  model_id: ""
+  model_source: config
+
+ingest_split:          # A7 保守拆条增强【全开：neuro_ingest 消费】
+  enabled: true
+  clause_split_chars: 1200
+
+container:             # S4 运维脚本安全阀（保险关闭；脚本自身白名单空仍拒绝操作）
+  readiness_log: ""
+  container_allowlist: []
+  require_apply_flag: false
+
+daemon:                # 统一守护循环
+  interval_seconds: 3600

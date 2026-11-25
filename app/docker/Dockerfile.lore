@@ -1,0 +1,33 @@
+# lore 本地离线镜像（批次7 · 从验证过程反推，可重建）
+# 关键：预置 all-MiniLM-L6-v2 模型（不走 huggingface），补 httpx 依赖，关闭所有 LLM 特性。
+# 基础镜像：原 lore-sdk 官方镜像（若不可得，用 python:3.11-slim + pip install 兜底，见下）
+FROM python:3.11-slim
+
+ENV PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple \
+    LORE_PORT=8765 \
+    LORE_ENRICHMENT_ENABLED=false \
+    LORE_FACT_EXTRACTION=false \
+    LORE_CLASSIFY=false \
+    LORE_KNOWLEDGE_GRAPH=false \
+    LORE_GRAPH_EXTRACTION_ENABLED=false \
+    HF_HUB_OFFLINE=1
+
+WORKDIR /app
+
+# 1) 装 lore-sdk + httpx（lore 1.4.2 依赖声明漏了 httpx，必须显式补）
+RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple \
+      'lore-sdk[server,solo,mcp]==1.4.2' httpx==0.28.1 uvicorn \
+      2>&1 | tail -20
+
+# 2) 预置 embedding 模型 all-MiniLM-L6-v2（4 文件 + ONNX）
+#    复用 Hindsight 同款量化模型，dim=384。构建前先执行：
+#      docker build -f docker/Dockerfile.hindsight -t neuro-hindsight-full docker/
+#      docker cp <hindsight容器>:/opt/models/minilm-onnx/. docker/lore-model/all-MiniLM-L6-v2/
+#    或直接把已提取的模型目录（见构建脚本 build-images.sh）放入 docker/lore-model/
+COPY lore-model/all-MiniLM-L6-v2/ /root/.lore/models/all-MiniLM-L6-v2/
+COPY lore-model/all-MiniLM-L6-v2/ /root/.lore/models/all-MiniLM-L6-v2-code/
+
+EXPOSE 8765
+
+# 3) 直接 serve，不走 bootstrap（bootstrap 会尝试联网下模型，模型已预置故跳过）
+CMD ["bash", "-c", "python -m uvicorn lore.server.app:app --host 0.0.0.0 --port 8765"]

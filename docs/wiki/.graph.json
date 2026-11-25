@@ -1,0 +1,1055 @@
+{
+  "entities": {
+    "five-engine-roles": {
+      "title": "五引擎职责分工",
+      "topic": "architecture",
+      "aliases": [
+        "五个专业分馆",
+        "五工具分工",
+        "五层分工"
+      ],
+      "page": "pages/architecture/five-engine-roles.md"
+    },
+    "mcp-tools": {
+      "title": "MCP 四工具入口",
+      "topic": "architecture",
+      "aliases": [
+        "neuro 四工具",
+        "统一工具入口",
+        "neuro_remember"
+      ],
+      "page": "pages/architecture/mcp-tools.md"
+    },
+    "permanent-memory": {
+      "title": "永久记忆实现",
+      "topic": "architecture",
+      "aliases": [
+        "永久存储",
+        "本地降级模式",
+        "全能力模式"
+      ],
+      "page": "pages/architecture/permanent-memory.md"
+    },
+    "six-defense-lines": {
+      "title": "六道降噪防线",
+      "topic": "architecture",
+      "aliases": [
+        "六道防线",
+        "六层降噪",
+        "six defense lines"
+      ],
+      "page": "pages/architecture/six-defense-lines.md"
+    },
+    "system-overview": {
+      "title": "神经元大脑系统总览",
+      "topic": "architecture",
+      "aliases": [
+        "系统总览",
+        "Neuro-Orchestrator 编排器",
+        "神经元大脑"
+      ],
+      "page": "pages/architecture/system-overview.md"
+    },
+    "cortex-dual-loop": {
+      "title": "总大脑 Cortex 双循环",
+      "topic": "brain-orchestration",
+      "aliases": [
+        "Cortex双循环",
+        "双循环",
+        "产出循环与落库循环"
+      ],
+      "page": "pages/brain-orchestration/cortex-dual-loop.md"
+    },
+    "five-environment-brains": {
+      "title": "五环境大脑与环境隔离",
+      "topic": "brain-orchestration",
+      "aliases": [
+        "5环境大脑",
+        "环境大脑",
+        "多环境隔离"
+      ],
+      "page": "pages/brain-orchestration/five-environment-brains.md"
+    },
+    "internal-guardian": {
+      "title": "内部守护系统 Guardian",
+      "topic": "brain-orchestration",
+      "aliases": [
+        "Guardian",
+        "守护系统",
+        "运行时监护层",
+        "neuro_guard"
+      ],
+      "page": "pages/brain-orchestration/internal-guardian.md"
+    },
+    "neuro-get-guidance": {
+      "title": "neuro_get_guidance 正向决策支撑流",
+      "topic": "brain-orchestration",
+      "aliases": [
+        "neuro_get_guidance",
+        "正向数据流",
+        "正向决策支撑流"
+      ],
+      "page": "pages/brain-orchestration/neuro-get-guidance.md"
+    },
+    "output-writeback-contract": {
+      "title": "输出回写契约 neuro_submit_output",
+      "topic": "brain-orchestration",
+      "aliases": [
+        "neuro_submit_output",
+        "输出回写契约",
+        "回写契约"
+      ],
+      "page": "pages/brain-orchestration/output-writeback-contract.md"
+    },
+    "project-vector-brain-integration": {
+      "title": "项目向量库大脑接入总脑",
+      "topic": "brain-orchestration",
+      "aliases": [
+        "项目向量库大脑",
+        "项目大脑接入",
+        "ProjectAwareCortex",
+        "第六类大脑"
+      ],
+      "page": "pages/brain-orchestration/project-vector-brain-integration.md"
+    },
+    "responsibility-boundaries": {
+      "title": "四方职责边界",
+      "topic": "brain-orchestration",
+      "aliases": [
+        "职责边界",
+        "总大脑与Codex职责边界",
+        "四方角色"
+      ],
+      "page": "pages/brain-orchestration/responsibility-boundaries.md"
+    },
+    "rrf-decision-support": {
+      "title": "RRF 融合决策支撑",
+      "topic": "brain-orchestration",
+      "aliases": [
+        "RRF融合决策支撑",
+        "RRF",
+        "倒数排名融合",
+        "融合产出"
+      ],
+      "page": "pages/brain-orchestration/rrf-decision-support.md"
+    },
+    "three-tier-adjudication": {
+      "title": "三级分级裁决链",
+      "topic": "brain-orchestration",
+      "aliases": [
+        "三级裁决链",
+        "分级裁决链",
+        "三级裁决"
+      ],
+      "page": "pages/brain-orchestration/three-tier-adjudication.md"
+    },
+    "user-material-ingest": {
+      "title": "用户资料入库 neuro_ingest",
+      "topic": "brain-orchestration",
+      "aliases": [
+        "用户资料入库",
+        "neuro_ingest",
+        "用户资料入大脑"
+      ],
+      "page": "pages/brain-orchestration/user-material-ingest.md"
+    },
+    "cqrs-independent-verification": {
+      "title": "CQRS 独立评估与零退化方法论",
+      "topic": "cost-and-verification",
+      "aliases": [
+        "CQRS只读评估",
+        "独立对抗测试",
+        "零退化方法论",
+        "verify_extensions.py"
+      ],
+      "page": "pages/cost-and-verification/cqrs-independent-verification.md"
+    },
+    "full-stack-verification": {
+      "title": "满血验证与 compose 一键启动",
+      "topic": "cost-and-verification",
+      "aliases": [
+        "满血验证",
+        "五项完全体验证",
+        "compose一键启动",
+        "五项满血验证"
+      ],
+      "page": "pages/cost-and-verification/full-stack-verification.md"
+    },
+    "fullblood-verification-vuln-fix": {
+      "title": "满血从零验证与真实漏洞修复",
+      "topic": "cost-and-verification",
+      "aliases": [
+        "满血验证",
+        "漏洞挖掘",
+        "MCP入口修复",
+        "并发原子性",
+        "R2修复"
+      ],
+      "page": "pages/cost-and-verification/fullblood-verification-vuln-fix.md"
+    },
+    "judge-on-demand": {
+      "title": "判定器按需注入",
+      "topic": "cost-and-verification",
+      "aliases": [
+        "判定器",
+        "判定器按需注入",
+        "judge.py"
+      ],
+      "page": "pages/cost-and-verification/judge-on-demand.md"
+    },
+    "local-first-algorithms": {
+      "title": "本地算法优先",
+      "topic": "cost-and-verification",
+      "aliases": [
+        "本地算法优先",
+        "规则提炼默认LLM提炼按需",
+        "抽取式默认生成式按需"
+      ],
+      "page": "pages/cost-and-verification/local-first-algorithms.md"
+    },
+    "long-term-risk-analysis": {
+      "title": "长期稳定性与准确性隐患分析",
+      "topic": "cost-and-verification",
+      "aliases": [
+        "长期隐患分析",
+        "长期稳定性风险",
+        "准确性隐患"
+      ],
+      "page": "pages/cost-and-verification/long-term-risk-analysis.md"
+    },
+    "long-term-risk-hardening": {
+      "title": "长期隐患根治与缓解——纯加法补强设计",
+      "topic": "cost-and-verification",
+      "aliases": [
+        "隐患补强设计",
+        "长期风险根治",
+        "纯加法补强",
+        "hardening"
+      ],
+      "page": "pages/cost-and-verification/long-term-risk-hardening.md"
+    },
+    "prefix-cache-stable-prompt": {
+      "title": "DeepSeek 前缀缓存与稳定 prompt 布局",
+      "topic": "cost-and-verification",
+      "aliases": [
+        "DeepSeek前缀缓存",
+        "稳定prompt布局",
+        "前缀缓存",
+        "stable-prefix"
+      ],
+      "page": "pages/cost-and-verification/prefix-cache-stable-prompt.md"
+    },
+    "token-cost-reduction-overview": {
+      "title": "Token 降本策略全景",
+      "topic": "cost-and-verification",
+      "aliases": [
+        "Token降本策略全景",
+        "省token分析",
+        "词元降本"
+      ],
+      "page": "pages/cost-and-verification/token-cost-reduction-overview.md"
+    },
+    "contamination-defense": {
+      "title": "防污染五层闸门",
+      "topic": "knowledge-lifecycle",
+      "aliases": [
+        "防污染",
+        "五层闸门",
+        "待分析数据消毒",
+        "提示注入防护",
+        "untrusted-data"
+      ],
+      "page": "pages/knowledge-lifecycle/contamination-defense.md"
+    },
+    "distill": {
+      "title": "精简提炼 Distill",
+      "topic": "knowledge-lifecycle",
+      "aliases": [
+        "精简提炼",
+        "提炼摘要",
+        "压缩摘要",
+        "distill",
+        "摘要生成"
+      ],
+      "page": "pages/knowledge-lifecycle/distill.md"
+    },
+    "global-curated-layer": {
+      "title": "全局精选层单向晋升",
+      "topic": "knowledge-lifecycle",
+      "aliases": [
+        "全局精选层",
+        "单向晋升",
+        "_全局精选",
+        "精选流",
+        "Global-Curated-Layer"
+      ],
+      "page": "pages/knowledge-lifecycle/global-curated-layer.md"
+    },
+    "hundred-twenty-day-delete-candidate": {
+      "title": "120 天删除候选与人终审",
+      "topic": "knowledge-lifecycle",
+      "aliases": [
+        "120天删除候选",
+        "删除候选",
+        "delete_candidate",
+        "delete_after_days",
+        "人终审"
+      ],
+      "page": "pages/knowledge-lifecycle/hundred-twenty-day-delete-candidate.md"
+    },
+    "ninety-day-archive-review": {
+      "title": "90 天归档待审",
+      "topic": "knowledge-lifecycle",
+      "aliases": [
+        "90天归档待审",
+        "90天压缩待审",
+        "压缩待审",
+        "pending_review",
+        "compress_after_days"
+      ],
+      "page": "pages/knowledge-lifecycle/ninety-day-archive-review.md"
+    },
+    "project-vector-knowledge-base": {
+      "title": "项目级向量知识库与独立管理者",
+      "topic": "knowledge-lifecycle",
+      "aliases": [
+        "项目级向量知识库",
+        "项目库",
+        "KnowledgeBaseManager",
+        "知识库独立管理者",
+        "资料库桥接"
+      ],
+      "page": "pages/knowledge-lifecycle/project-vector-knowledge-base.md"
+    },
+    "provenance-and-tombstone": {
+      "title": "溯源与墓碑",
+      "topic": "knowledge-lifecycle",
+      "aliases": [
+        "溯源与墓碑",
+        "kb_provenance",
+        "tombstone",
+        "墓碑",
+        "溯源",
+        "provenance"
+      ],
+      "page": "pages/knowledge-lifecycle/provenance-and-tombstone.md"
+    },
+    "ttl-lifecycle-state-machine": {
+      "title": "TTL 生命周期状态机",
+      "topic": "knowledge-lifecycle",
+      "aliases": [
+        "TTL状态机",
+        "生命周期审核状态机",
+        "时间分层两级",
+        "TTL"
+      ],
+      "page": "pages/knowledge-lifecycle/ttl-lifecycle-state-machine.md"
+    },
+    "engine-router": {
+      "title": "分层路由 EngineRouter",
+      "topic": "memory-mechanism",
+      "aliases": [
+        "分层路由",
+        "EngineRouter",
+        "路由分发",
+        "精准投递"
+      ],
+      "page": "pages/memory-mechanism/engine-router.md"
+    },
+    "quality-gate": {
+      "title": "写入门控 QualityGate",
+      "topic": "memory-mechanism",
+      "aliases": [
+        "写入门控",
+        "QualityGate",
+        "门控",
+        "质量闸门"
+      ],
+      "page": "pages/memory-mechanism/quality-gate.md"
+    },
+    "rrf-fusion": {
+      "title": "RRF 检索融合",
+      "topic": "memory-mechanism",
+      "aliases": [
+        "RRF检索融合",
+        "倒数排名融合",
+        "Reciprocal Rank Fusion",
+        "多路融合"
+      ],
+      "page": "pages/memory-mechanism/rrf-fusion.md"
+    },
+    "semantic-dedup": {
+      "title": "语义去重 Deduper",
+      "topic": "memory-mechanism",
+      "aliases": [
+        "语义去重",
+        "Deduper",
+        "SimHash去重",
+        "三级判重"
+      ],
+      "page": "pages/memory-mechanism/semantic-dedup.md"
+    },
+    "snapshot-to-vault": {
+      "title": "单向投影 snapshot_to_vault",
+      "topic": "memory-mechanism",
+      "aliases": [
+        "单向投影",
+        "snapshot_to_vault",
+        "防反污染",
+        "只读视图"
+      ],
+      "page": "pages/memory-mechanism/snapshot-to-vault.md"
+    },
+    "supersede": {
+      "title": "冲突消解 supersede",
+      "topic": "memory-mechanism",
+      "aliases": [
+        "冲突消解",
+        "supersede",
+        "改朝换代",
+        "纠错链",
+        "事实替换"
+      ],
+      "page": "pages/memory-mechanism/supersede.md"
+    },
+    "temporal-decay": {
+      "title": "陈旧衰减 temporal_weight",
+      "topic": "memory-mechanism",
+      "aliases": [
+        "陈旧衰减",
+        "temporal_weight",
+        "指数衰减",
+        "遗忘曲线",
+        "时间衰减"
+      ],
+      "page": "pages/memory-mechanism/temporal-decay.md"
+    },
+    "token-budget-gate": {
+      "title": "token 预算闸门 cap_results",
+      "topic": "memory-mechanism",
+      "aliases": [
+        "token预算闸门",
+        "cap_results",
+        "预算裁剪",
+        "注入预算"
+      ],
+      "page": "pages/memory-mechanism/token-budget-gate.md"
+    },
+    "environment-brain-databases": {
+      "title": "环境大脑独立库",
+      "topic": "storage-containers",
+      "aliases": [
+        "多环境库",
+        "envs/*.db",
+        "环境隔离库",
+        "五环境数据库"
+      ],
+      "page": "pages/storage-containers/environment-brain-databases.md"
+    },
+    "global-curated-physical-layout": {
+      "title": "全局精选层物理落点",
+      "topic": "storage-containers",
+      "aliases": [
+        "全局精选目录",
+        "全局精选层落点",
+        "全局精选目录落点"
+      ],
+      "page": "pages/storage-containers/global-curated-physical-layout.md"
+    },
+    "knowledge-base-resident-container": {
+      "title": "知识库常驻容器",
+      "topic": "storage-containers",
+      "aliases": [
+        "知识库常驻层",
+        "第七类容器",
+        "知识库文件侧落点",
+        "data/knowledge-base"
+      ],
+      "page": "pages/storage-containers/knowledge-base-resident-container.md"
+    },
+    "outbox-retry-queue": {
+      "title": "outbox 重试队列",
+      "topic": "storage-containers",
+      "aliases": [
+        "投递重试队列",
+        "outbox 表",
+        "失败重放队列",
+        "写入可靠性补丁"
+      ],
+      "page": "pages/storage-containers/outbox-retry-queue.md"
+    },
+    "project-folder-isolation": {
+      "title": "项目文件夹隔离",
+      "topic": "storage-containers",
+      "aliases": [
+        "项目隔离",
+        "targets 隔离",
+        "目录即隔离边界",
+        "project_folder"
+      ],
+      "page": "pages/storage-containers/project-folder-isolation.md"
+    },
+    "sqlite-main-database": {
+      "title": "SQLite 中枢主库",
+      "topic": "storage-containers",
+      "aliases": [
+        "中枢主库",
+        "memory.db",
+        "SQLite主库",
+        "权威数据源"
+      ],
+      "page": "pages/storage-containers/sqlite-main-database.md"
+    },
+    "storage-containers-overview": {
+      "title": "七类存储容器总览",
+      "topic": "storage-containers",
+      "aliases": [
+        "7类存储容器",
+        "存储容器总览",
+        "物理常驻容器"
+      ],
+      "page": "pages/storage-containers/storage-containers-overview.md"
+    }
+  },
+  "alias_redirects": {
+    "五个专业分馆": "five-engine-roles",
+    "五工具分工": "five-engine-roles",
+    "五层分工": "five-engine-roles",
+    "neuro 四工具": "mcp-tools",
+    "统一工具入口": "mcp-tools",
+    "neuro_remember": "mcp-tools",
+    "永久存储": "permanent-memory",
+    "本地降级模式": "permanent-memory",
+    "全能力模式": "permanent-memory",
+    "六道防线": "six-defense-lines",
+    "六层降噪": "six-defense-lines",
+    "six defense lines": "six-defense-lines",
+    "系统总览": "system-overview",
+    "neuro-orchestrator 编排器": "system-overview",
+    "神经元大脑": "system-overview",
+    "cortex双循环": "cortex-dual-loop",
+    "双循环": "cortex-dual-loop",
+    "产出循环与落库循环": "cortex-dual-loop",
+    "5环境大脑": "five-environment-brains",
+    "环境大脑": "five-environment-brains",
+    "多环境隔离": "five-environment-brains",
+    "guardian": "internal-guardian",
+    "守护系统": "internal-guardian",
+    "运行时监护层": "internal-guardian",
+    "neuro_guard": "internal-guardian",
+    "neuro_get_guidance": "neuro-get-guidance",
+    "正向数据流": "neuro-get-guidance",
+    "正向决策支撑流": "neuro-get-guidance",
+    "neuro_submit_output": "output-writeback-contract",
+    "输出回写契约": "output-writeback-contract",
+    "回写契约": "output-writeback-contract",
+    "项目向量库大脑": "project-vector-brain-integration",
+    "项目大脑接入": "project-vector-brain-integration",
+    "projectawarecortex": "project-vector-brain-integration",
+    "第六类大脑": "project-vector-brain-integration",
+    "职责边界": "responsibility-boundaries",
+    "总大脑与codex职责边界": "responsibility-boundaries",
+    "四方角色": "responsibility-boundaries",
+    "rrf融合决策支撑": "rrf-decision-support",
+    "rrf": "rrf-decision-support",
+    "倒数排名融合": "rrf-decision-support",
+    "融合产出": "rrf-decision-support",
+    "三级裁决链": "three-tier-adjudication",
+    "分级裁决链": "three-tier-adjudication",
+    "三级裁决": "three-tier-adjudication",
+    "用户资料入库": "user-material-ingest",
+    "neuro_ingest": "user-material-ingest",
+    "用户资料入大脑": "user-material-ingest",
+    "cqrs只读评估": "cqrs-independent-verification",
+    "独立对抗测试": "cqrs-independent-verification",
+    "零退化方法论": "cqrs-independent-verification",
+    "verify_extensions.py": "cqrs-independent-verification",
+    "满血验证": "full-stack-verification",
+    "五项完全体验证": "full-stack-verification",
+    "compose一键启动": "full-stack-verification",
+    "五项满血验证": "full-stack-verification",
+    "漏洞挖掘": "fullblood-verification-vuln-fix",
+    "mcp入口修复": "fullblood-verification-vuln-fix",
+    "并发原子性": "fullblood-verification-vuln-fix",
+    "r2修复": "fullblood-verification-vuln-fix",
+    "判定器": "judge-on-demand",
+    "判定器按需注入": "judge-on-demand",
+    "judge.py": "judge-on-demand",
+    "本地算法优先": "local-first-algorithms",
+    "规则提炼默认llm提炼按需": "local-first-algorithms",
+    "抽取式默认生成式按需": "local-first-algorithms",
+    "长期隐患分析": "long-term-risk-analysis",
+    "长期稳定性风险": "long-term-risk-analysis",
+    "准确性隐患": "long-term-risk-analysis",
+    "隐患补强设计": "long-term-risk-hardening",
+    "长期风险根治": "long-term-risk-hardening",
+    "纯加法补强": "long-term-risk-hardening",
+    "hardening": "long-term-risk-hardening",
+    "deepseek前缀缓存": "prefix-cache-stable-prompt",
+    "稳定prompt布局": "prefix-cache-stable-prompt",
+    "前缀缓存": "prefix-cache-stable-prompt",
+    "stable-prefix": "prefix-cache-stable-prompt",
+    "token降本策略全景": "token-cost-reduction-overview",
+    "省token分析": "token-cost-reduction-overview",
+    "词元降本": "token-cost-reduction-overview",
+    "防污染": "contamination-defense",
+    "五层闸门": "contamination-defense",
+    "待分析数据消毒": "contamination-defense",
+    "提示注入防护": "contamination-defense",
+    "untrusted-data": "contamination-defense",
+    "精简提炼": "distill",
+    "提炼摘要": "distill",
+    "压缩摘要": "distill",
+    "摘要生成": "distill",
+    "全局精选层": "global-curated-layer",
+    "单向晋升": "global-curated-layer",
+    "_全局精选": "global-curated-layer",
+    "精选流": "global-curated-layer",
+    "120天删除候选": "hundred-twenty-day-delete-candidate",
+    "删除候选": "hundred-twenty-day-delete-candidate",
+    "delete_candidate": "hundred-twenty-day-delete-candidate",
+    "delete_after_days": "hundred-twenty-day-delete-candidate",
+    "人终审": "hundred-twenty-day-delete-candidate",
+    "90天归档待审": "ninety-day-archive-review",
+    "90天压缩待审": "ninety-day-archive-review",
+    "压缩待审": "ninety-day-archive-review",
+    "pending_review": "ninety-day-archive-review",
+    "compress_after_days": "ninety-day-archive-review",
+    "项目级向量知识库": "project-vector-knowledge-base",
+    "项目库": "project-vector-knowledge-base",
+    "knowledgebasemanager": "project-vector-knowledge-base",
+    "知识库独立管理者": "project-vector-knowledge-base",
+    "资料库桥接": "project-vector-knowledge-base",
+    "溯源与墓碑": "provenance-and-tombstone",
+    "kb_provenance": "provenance-and-tombstone",
+    "tombstone": "provenance-and-tombstone",
+    "墓碑": "provenance-and-tombstone",
+    "溯源": "provenance-and-tombstone",
+    "provenance": "provenance-and-tombstone",
+    "ttl状态机": "ttl-lifecycle-state-machine",
+    "生命周期审核状态机": "ttl-lifecycle-state-machine",
+    "时间分层两级": "ttl-lifecycle-state-machine",
+    "ttl": "ttl-lifecycle-state-machine",
+    "分层路由": "engine-router",
+    "enginerouter": "engine-router",
+    "路由分发": "engine-router",
+    "精准投递": "engine-router",
+    "写入门控": "quality-gate",
+    "qualitygate": "quality-gate",
+    "门控": "quality-gate",
+    "质量闸门": "quality-gate",
+    "rrf检索融合": "rrf-fusion",
+    "reciprocal rank fusion": "rrf-fusion",
+    "多路融合": "rrf-fusion",
+    "语义去重": "semantic-dedup",
+    "deduper": "semantic-dedup",
+    "simhash去重": "semantic-dedup",
+    "三级判重": "semantic-dedup",
+    "单向投影": "snapshot-to-vault",
+    "snapshot_to_vault": "snapshot-to-vault",
+    "防反污染": "snapshot-to-vault",
+    "只读视图": "snapshot-to-vault",
+    "冲突消解": "supersede",
+    "改朝换代": "supersede",
+    "纠错链": "supersede",
+    "事实替换": "supersede",
+    "陈旧衰减": "temporal-decay",
+    "temporal_weight": "temporal-decay",
+    "指数衰减": "temporal-decay",
+    "遗忘曲线": "temporal-decay",
+    "时间衰减": "temporal-decay",
+    "token预算闸门": "token-budget-gate",
+    "cap_results": "token-budget-gate",
+    "预算裁剪": "token-budget-gate",
+    "注入预算": "token-budget-gate",
+    "多环境库": "environment-brain-databases",
+    "envs/*.db": "environment-brain-databases",
+    "环境隔离库": "environment-brain-databases",
+    "五环境数据库": "environment-brain-databases",
+    "全局精选目录": "global-curated-physical-layout",
+    "全局精选层落点": "global-curated-physical-layout",
+    "全局精选目录落点": "global-curated-physical-layout",
+    "知识库常驻层": "knowledge-base-resident-container",
+    "第七类容器": "knowledge-base-resident-container",
+    "知识库文件侧落点": "knowledge-base-resident-container",
+    "data/knowledge-base": "knowledge-base-resident-container",
+    "投递重试队列": "outbox-retry-queue",
+    "outbox 表": "outbox-retry-queue",
+    "失败重放队列": "outbox-retry-queue",
+    "写入可靠性补丁": "outbox-retry-queue",
+    "项目隔离": "project-folder-isolation",
+    "targets 隔离": "project-folder-isolation",
+    "目录即隔离边界": "project-folder-isolation",
+    "project_folder": "project-folder-isolation",
+    "中枢主库": "sqlite-main-database",
+    "memory.db": "sqlite-main-database",
+    "sqlite主库": "sqlite-main-database",
+    "权威数据源": "sqlite-main-database",
+    "7类存储容器": "storage-containers-overview",
+    "存储容器总览": "storage-containers-overview",
+    "物理常驻容器": "storage-containers-overview",
+    "五引擎职责分工": "five-engine-roles",
+    "mcp 四工具入口": "mcp-tools",
+    "永久记忆实现": "permanent-memory",
+    "六道降噪防线": "six-defense-lines",
+    "神经元大脑系统总览": "system-overview",
+    "总大脑 cortex 双循环": "cortex-dual-loop",
+    "五环境大脑与环境隔离": "five-environment-brains",
+    "内部守护系统 guardian": "internal-guardian",
+    "neuro_get_guidance 正向决策支撑流": "neuro-get-guidance",
+    "输出回写契约 neuro_submit_output": "output-writeback-contract",
+    "项目向量库大脑接入总脑": "project-vector-brain-integration",
+    "四方职责边界": "responsibility-boundaries",
+    "rrf 融合决策支撑": "rrf-decision-support",
+    "三级分级裁决链": "three-tier-adjudication",
+    "用户资料入库 neuro_ingest": "user-material-ingest",
+    "cqrs 独立评估与零退化方法论": "cqrs-independent-verification",
+    "满血验证与 compose 一键启动": "full-stack-verification",
+    "满血从零验证与真实漏洞修复": "fullblood-verification-vuln-fix",
+    "长期稳定性与准确性隐患分析": "long-term-risk-analysis",
+    "长期隐患根治与缓解——纯加法补强设计": "long-term-risk-hardening",
+    "deepseek 前缀缓存与稳定 prompt 布局": "prefix-cache-stable-prompt",
+    "token 降本策略全景": "token-cost-reduction-overview",
+    "防污染五层闸门": "contamination-defense",
+    "精简提炼 distill": "distill",
+    "全局精选层单向晋升": "global-curated-layer",
+    "120 天删除候选与人终审": "hundred-twenty-day-delete-candidate",
+    "90 天归档待审": "ninety-day-archive-review",
+    "项目级向量知识库与独立管理者": "project-vector-knowledge-base",
+    "ttl 生命周期状态机": "ttl-lifecycle-state-machine",
+    "分层路由 enginerouter": "engine-router",
+    "写入门控 qualitygate": "quality-gate",
+    "rrf 检索融合": "rrf-fusion",
+    "语义去重 deduper": "semantic-dedup",
+    "单向投影 snapshot_to_vault": "snapshot-to-vault",
+    "冲突消解 supersede": "supersede",
+    "陈旧衰减 temporal_weight": "temporal-decay",
+    "token 预算闸门 cap_results": "token-budget-gate",
+    "环境大脑独立库": "environment-brain-databases",
+    "全局精选层物理落点": "global-curated-physical-layout",
+    "知识库常驻容器": "knowledge-base-resident-container",
+    "outbox 重试队列": "outbox-retry-queue",
+    "项目文件夹隔离": "project-folder-isolation",
+    "sqlite 中枢主库": "sqlite-main-database",
+    "七类存储容器总览": "storage-containers-overview"
+  },
+  "page_to_sources": {
+    "pages/architecture/five-engine-roles.md": [
+      "raw/ARCHITECTURE.md",
+      "raw/神经元大脑-融合统一完整文档.md"
+    ],
+    "pages/architecture/mcp-tools.md": [
+      "raw/神经元大脑-融合统一完整文档.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md",
+      "raw/PRINCIPLES.md",
+      "raw/ARCHITECTURE.md"
+    ],
+    "pages/architecture/permanent-memory.md": [
+      "raw/ARCHITECTURE.md"
+    ],
+    "pages/architecture/six-defense-lines.md": [
+      "raw/ARCHITECTURE.md",
+      "raw/神经元大脑-融合统一完整文档.md"
+    ],
+    "pages/architecture/system-overview.md": [
+      "raw/ARCHITECTURE.md",
+      "raw/神经元大脑-融合统一完整文档.md"
+    ],
+    "pages/brain-orchestration/cortex-dual-loop.md": [
+      "raw/架构设计文档.md",
+      "raw/神经元大脑-融合统一完整文档.md"
+    ],
+    "pages/brain-orchestration/five-environment-brains.md": [
+      "raw/架构设计文档.md",
+      "raw/神经元大脑-融合统一完整文档.md",
+      "raw/项目向量库大脑接入总脑-架构设计.md"
+    ],
+    "pages/brain-orchestration/internal-guardian.md": [
+      "raw/内部守护系统-设计-R1修订.md"
+    ],
+    "pages/brain-orchestration/neuro-get-guidance.md": [
+      "raw/总大脑与codex职责边界-输出回写契约设计.md",
+      "raw/架构设计文档.md"
+    ],
+    "pages/brain-orchestration/output-writeback-contract.md": [
+      "raw/总大脑与codex职责边界-输出回写契约设计.md"
+    ],
+    "pages/brain-orchestration/project-vector-brain-integration.md": [
+      "raw/项目向量库大脑接入总脑-架构设计.md",
+      "raw/架构设计文档.md"
+    ],
+    "pages/brain-orchestration/responsibility-boundaries.md": [
+      "raw/总大脑与codex职责边界-输出回写契约设计.md"
+    ],
+    "pages/brain-orchestration/rrf-decision-support.md": [
+      "raw/架构设计文档.md",
+      "raw/项目向量库大脑接入总脑-架构设计.md"
+    ],
+    "pages/brain-orchestration/three-tier-adjudication.md": [
+      "raw/总大脑与codex职责边界-输出回写契约设计.md"
+    ],
+    "pages/brain-orchestration/user-material-ingest.md": [
+      "raw/用户资料入库功能-设计-R1修订.md"
+    ],
+    "pages/cost-and-verification/cqrs-independent-verification.md": [
+      "raw/新增功能工作原理说明.md",
+      "raw/神经元大脑-融合统一完整文档.md"
+    ],
+    "pages/cost-and-verification/full-stack-verification.md": [
+      "raw/神经元大脑B版-现有功能完整讲解.md",
+      "raw/神经元大脑-融合统一完整文档.md"
+    ],
+    "pages/cost-and-verification/fullblood-verification-vuln-fix.md": [
+      "raw/满血验证漏洞修复-R2设计.md"
+    ],
+    "pages/cost-and-verification/judge-on-demand.md": [
+      "raw/新增功能工作原理说明.md",
+      "raw/神经元大脑-融合统一完整文档.md"
+    ],
+    "pages/cost-and-verification/local-first-algorithms.md": [
+      "raw/神经元大脑-融合统一完整文档.md",
+      "raw/新增功能工作原理说明.md"
+    ],
+    "pages/cost-and-verification/long-term-risk-analysis.md": [
+      "raw/长期稳定性与准确性隐患分析.md"
+    ],
+    "pages/cost-and-verification/long-term-risk-hardening.md": [
+      "raw/长期隐患根治与缓解-补强设计.md"
+    ],
+    "pages/cost-and-verification/prefix-cache-stable-prompt.md": [
+      "raw/神经元大脑-融合统一完整文档.md",
+      "raw/新增功能工作原理说明.md"
+    ],
+    "pages/cost-and-verification/token-cost-reduction-overview.md": [
+      "raw/神经元大脑-融合统一完整文档.md",
+      "raw/新增功能工作原理说明.md"
+    ],
+    "pages/knowledge-lifecycle/contamination-defense.md": [
+      "raw/项目级向量知识库与记忆生命周期设计.md",
+      "raw/新增功能工作原理说明.md",
+      "raw/落地清单-纯增量.md"
+    ],
+    "pages/knowledge-lifecycle/distill.md": [
+      "raw/项目级向量知识库与记忆生命周期设计.md",
+      "raw/新增功能工作原理说明.md",
+      "raw/落地清单-纯增量.md"
+    ],
+    "pages/knowledge-lifecycle/global-curated-layer.md": [
+      "raw/项目级向量知识库与记忆生命周期设计.md",
+      "raw/新增功能工作原理说明.md",
+      "raw/落地清单-纯增量.md"
+    ],
+    "pages/knowledge-lifecycle/hundred-twenty-day-delete-candidate.md": [
+      "raw/项目级向量知识库与记忆生命周期设计.md",
+      "raw/新增功能工作原理说明.md",
+      "raw/落地清单-纯增量.md"
+    ],
+    "pages/knowledge-lifecycle/ninety-day-archive-review.md": [
+      "raw/项目级向量知识库与记忆生命周期设计.md",
+      "raw/新增功能工作原理说明.md",
+      "raw/落地清单-纯增量.md"
+    ],
+    "pages/knowledge-lifecycle/project-vector-knowledge-base.md": [
+      "raw/项目级向量知识库与记忆生命周期设计.md",
+      "raw/新增功能工作原理说明.md",
+      "raw/落地清单-纯增量.md"
+    ],
+    "pages/knowledge-lifecycle/provenance-and-tombstone.md": [
+      "raw/项目级向量知识库与记忆生命周期设计.md",
+      "raw/新增功能工作原理说明.md",
+      "raw/落地清单-纯增量.md"
+    ],
+    "pages/knowledge-lifecycle/ttl-lifecycle-state-machine.md": [
+      "raw/项目级向量知识库与记忆生命周期设计.md",
+      "raw/新增功能工作原理说明.md",
+      "raw/落地清单-纯增量.md"
+    ],
+    "pages/memory-mechanism/engine-router.md": [
+      "raw/PRINCIPLES.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md"
+    ],
+    "pages/memory-mechanism/quality-gate.md": [
+      "raw/PRINCIPLES.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md"
+    ],
+    "pages/memory-mechanism/rrf-fusion.md": [
+      "raw/PRINCIPLES.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md"
+    ],
+    "pages/memory-mechanism/semantic-dedup.md": [
+      "raw/PRINCIPLES.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md"
+    ],
+    "pages/memory-mechanism/snapshot-to-vault.md": [
+      "raw/PRINCIPLES.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md"
+    ],
+    "pages/memory-mechanism/supersede.md": [
+      "raw/PRINCIPLES.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md"
+    ],
+    "pages/memory-mechanism/temporal-decay.md": [
+      "raw/PRINCIPLES.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md"
+    ],
+    "pages/memory-mechanism/token-budget-gate.md": [
+      "raw/PRINCIPLES.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md"
+    ],
+    "pages/storage-containers/environment-brain-databases.md": [
+      "raw/存储容器分类与内容详解.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md"
+    ],
+    "pages/storage-containers/global-curated-physical-layout.md": [
+      "raw/存储容器分类与内容详解.md"
+    ],
+    "pages/storage-containers/knowledge-base-resident-container.md": [
+      "raw/存储容器分类与内容详解.md"
+    ],
+    "pages/storage-containers/outbox-retry-queue.md": [
+      "raw/存储容器分类与内容详解.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md"
+    ],
+    "pages/storage-containers/project-folder-isolation.md": [
+      "raw/存储容器分类与内容详解.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md"
+    ],
+    "pages/storage-containers/sqlite-main-database.md": [
+      "raw/存储容器分类与内容详解.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md"
+    ],
+    "pages/storage-containers/storage-containers-overview.md": [
+      "raw/存储容器分类与内容详解.md",
+      "raw/神经元大脑B版-现有功能完整讲解.md"
+    ]
+  },
+  "source_to_pages": {
+    "raw/ARCHITECTURE.md": [
+      "pages/architecture/five-engine-roles.md",
+      "pages/architecture/mcp-tools.md",
+      "pages/architecture/permanent-memory.md",
+      "pages/architecture/six-defense-lines.md",
+      "pages/architecture/system-overview.md"
+    ],
+    "raw/神经元大脑-融合统一完整文档.md": [
+      "pages/architecture/five-engine-roles.md",
+      "pages/architecture/mcp-tools.md",
+      "pages/architecture/six-defense-lines.md",
+      "pages/architecture/system-overview.md",
+      "pages/brain-orchestration/cortex-dual-loop.md",
+      "pages/brain-orchestration/five-environment-brains.md",
+      "pages/cost-and-verification/cqrs-independent-verification.md",
+      "pages/cost-and-verification/full-stack-verification.md",
+      "pages/cost-and-verification/judge-on-demand.md",
+      "pages/cost-and-verification/local-first-algorithms.md",
+      "pages/cost-and-verification/prefix-cache-stable-prompt.md",
+      "pages/cost-and-verification/token-cost-reduction-overview.md"
+    ],
+    "raw/神经元大脑B版-现有功能完整讲解.md": [
+      "pages/architecture/mcp-tools.md",
+      "pages/cost-and-verification/full-stack-verification.md",
+      "pages/memory-mechanism/engine-router.md",
+      "pages/memory-mechanism/quality-gate.md",
+      "pages/memory-mechanism/rrf-fusion.md",
+      "pages/memory-mechanism/semantic-dedup.md",
+      "pages/memory-mechanism/snapshot-to-vault.md",
+      "pages/memory-mechanism/supersede.md",
+      "pages/memory-mechanism/temporal-decay.md",
+      "pages/memory-mechanism/token-budget-gate.md",
+      "pages/storage-containers/environment-brain-databases.md",
+      "pages/storage-containers/outbox-retry-queue.md",
+      "pages/storage-containers/project-folder-isolation.md",
+      "pages/storage-containers/sqlite-main-database.md",
+      "pages/storage-containers/storage-containers-overview.md"
+    ],
+    "raw/PRINCIPLES.md": [
+      "pages/architecture/mcp-tools.md",
+      "pages/memory-mechanism/engine-router.md",
+      "pages/memory-mechanism/quality-gate.md",
+      "pages/memory-mechanism/rrf-fusion.md",
+      "pages/memory-mechanism/semantic-dedup.md",
+      "pages/memory-mechanism/snapshot-to-vault.md",
+      "pages/memory-mechanism/supersede.md",
+      "pages/memory-mechanism/temporal-decay.md",
+      "pages/memory-mechanism/token-budget-gate.md"
+    ],
+    "raw/架构设计文档.md": [
+      "pages/brain-orchestration/cortex-dual-loop.md",
+      "pages/brain-orchestration/five-environment-brains.md",
+      "pages/brain-orchestration/neuro-get-guidance.md",
+      "pages/brain-orchestration/project-vector-brain-integration.md",
+      "pages/brain-orchestration/rrf-decision-support.md"
+    ],
+    "raw/项目向量库大脑接入总脑-架构设计.md": [
+      "pages/brain-orchestration/five-environment-brains.md",
+      "pages/brain-orchestration/project-vector-brain-integration.md",
+      "pages/brain-orchestration/rrf-decision-support.md"
+    ],
+    "raw/内部守护系统-设计-R1修订.md": [
+      "pages/brain-orchestration/internal-guardian.md"
+    ],
+    "raw/总大脑与codex职责边界-输出回写契约设计.md": [
+      "pages/brain-orchestration/neuro-get-guidance.md",
+      "pages/brain-orchestration/output-writeback-contract.md",
+      "pages/brain-orchestration/responsibility-boundaries.md",
+      "pages/brain-orchestration/three-tier-adjudication.md"
+    ],
+    "raw/用户资料入库功能-设计-R1修订.md": [
+      "pages/brain-orchestration/user-material-ingest.md"
+    ],
+    "raw/新增功能工作原理说明.md": [
+      "pages/cost-and-verification/cqrs-independent-verification.md",
+      "pages/cost-and-verification/judge-on-demand.md",
+      "pages/cost-and-verification/local-first-algorithms.md",
+      "pages/cost-and-verification/prefix-cache-stable-prompt.md",
+      "pages/cost-and-verification/token-cost-reduction-overview.md",
+      "pages/knowledge-lifecycle/contamination-defense.md",
+      "pages/knowledge-lifecycle/distill.md",
+      "pages/knowledge-lifecycle/global-curated-layer.md",
+      "pages/knowledge-lifecycle/hundred-twenty-day-delete-candidate.md",
+      "pages/knowledge-lifecycle/ninety-day-archive-review.md",
+      "pages/knowledge-lifecycle/project-vector-knowledge-base.md",
+      "pages/knowledge-lifecycle/provenance-and-tombstone.md",
+      "pages/knowledge-lifecycle/ttl-lifecycle-state-machine.md"
+    ],
+    "raw/满血验证漏洞修复-R2设计.md": [
+      "pages/cost-and-verification/fullblood-verification-vuln-fix.md"
+    ],
+    "raw/长期稳定性与准确性隐患分析.md": [
+      "pages/cost-and-verification/long-term-risk-analysis.md"
+    ],
+    "raw/长期隐患根治与缓解-补强设计.md": [
+      "pages/cost-and-verification/long-term-risk-hardening.md"
+    ],
+    "raw/项目级向量知识库与记忆生命周期设计.md": [
+      "pages/knowledge-lifecycle/contamination-defense.md",
+      "pages/knowledge-lifecycle/distill.md",
+      "pages/knowledge-lifecycle/global-curated-layer.md",
+      "pages/knowledge-lifecycle/hundred-twenty-day-delete-candidate.md",
+      "pages/knowledge-lifecycle/ninety-day-archive-review.md",
+      "pages/knowledge-lifecycle/project-vector-knowledge-base.md",
+      "pages/knowledge-lifecycle/provenance-and-tombstone.md",
+      "pages/knowledge-lifecycle/ttl-lifecycle-state-machine.md"
+    ],
+    "raw/落地清单-纯增量.md": [
+      "pages/knowledge-lifecycle/contamination-defense.md",
+      "pages/knowledge-lifecycle/distill.md",
+      "pages/knowledge-lifecycle/global-curated-layer.md",
+      "pages/knowledge-lifecycle/hundred-twenty-day-delete-candidate.md",
+      "pages/knowledge-lifecycle/ninety-day-archive-review.md",
+      "pages/knowledge-lifecycle/project-vector-knowledge-base.md",
+      "pages/knowledge-lifecycle/provenance-and-tombstone.md",
+      "pages/knowledge-lifecycle/ttl-lifecycle-state-machine.md"
+    ],
+    "raw/存储容器分类与内容详解.md": [
+      "pages/storage-containers/environment-brain-databases.md",
+      "pages/storage-containers/global-curated-physical-layout.md",
+      "pages/storage-containers/knowledge-base-resident-container.md",
+      "pages/storage-containers/outbox-retry-queue.md",
+      "pages/storage-containers/project-folder-isolation.md",
+      "pages/storage-containers/sqlite-main-database.md",
+      "pages/storage-containers/storage-containers-overview.md"
+    ]
+  },
+  "duplicate_slugs": {}
+}

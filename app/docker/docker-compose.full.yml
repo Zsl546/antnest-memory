@@ -1,0 +1,157 @@
+# ============================================================
+# 五项完全体（满血）编排 —— 已真实验证通过
+# 用法：docker compose -f docker/docker-compose.full.yml up -d
+#
+# 解决的历史问题：
+#  1) Hindsight 无 Key：自构建 ONNX 镜像（neuro-hindsight-full），
+#     LLM=none + 本地量化 MiniLM + RRF reranker，零外网零 Key。
+#  2) lore：模型预置本地（不走 huggingface），关闭所有 LLM 特性。
+#  3) MemOS：用轻量 MemoryOS 基础包（去掉 torch），离线 tokenizer，
+#     连本地 Neo4j + Qdrant。
+#  4) 全部走阿里 pypi 镜像（22MB/s），绕开境外限速。
+#  5) neuro-net 由 compose 自动创建（不再依赖外部预建），真正一键启动。
+# 网络：所有引擎与数据库在同一 neuro-net 内，仅 API 端口映射宿主。
+# 前置：仅需三个自构建镜像已在本地（neuro-hindsight-full/lore-ready/neuro-mos-full），
+#       其余 pgvector/neo4j/qdrant 镜像 compose 会自动拉取。
+# ============================================================
+
+services:
+  # ---------- Hindsight（海马体）----------
+  hindsight:
+    image: neuro-hindsight-full:latest
+    container_name: neuro-hindsight
+    restart: unless-stopped
+    entrypoint: /app/start-all.sh
+    environment:
+      HINDSIGHT_API_LLM_PROVIDER: "none"
+      HINDSIGHT_API_EMBEDDINGS_PROVIDER: "onnx"
+      HINDSIGHT_API_RERANKER_PROVIDER: "rrf"
+      HINDSIGHT_API_EMBEDDINGS_ONNX_MODEL_PATH: "/opt/models/minilm-onnx/onnx/model_quantized.onnx"
+      HINDSIGHT_API_EMBEDDINGS_ONNX_TOKENIZER_NAME_OR_PATH: "/opt/models/minilm-onnx"
+      HINDSIGHT_API_EMBEDDINGS_ONNX_DIMENSIONS: "384"
+      HINDSIGHT_API_EMBEDDINGS_ONNX_MAX_TOKENS: "256"
+      HINDSIGHT_API_EMBEDDINGS_ONNX_POOLING: "mean"
+    ports:
+      - "8888:8888"   # API
+      - "9999:9999"   # UI
+    volumes:
+      - hindsight-data:/home/hindsight/.pg0
+    networks: [neuro-net]
+
+  # ---------- lore（语义图谱，自带 pgvector）----------
+  lore-db:
+    image: pgvector/pgvector:pg16
+    container_name: neuro-lore-db
+    environment:
+      POSTGRES_DB: lore
+      POSTGRES_USER: lore
+      POSTGRES_PASSWORD: ${LORE_DB_PASSWORD:-lorepass}
+    volumes:
+      - lore-db-data:/var/lib/postgresql/data
+    networks: [neuro-net]
+    healthcheck:  # [批次7] 就绪探测，避免 lore 在库未就绪时启动失败
+      test: ["CMD-SHELL", "pg_isready -U lore -d lore"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  lore:
+    image: lore-ready:latest
+    container_name: neuro-lore
+    restart: unless-stopped
+    depends_on:  # [批次7] 等待数据库健康再启动
+      lore-db:
+        condition: service_healthy
+    entrypoint: bash
+    command: -c "python -m uvicorn lore.server.app:app --host 0.0.0.0 --port 8765"
+    environment:
+      DATABASE_URL: postgresql://lore:${LORE_DB_PASSWORD:-lorepass}@neuro-lore-db:5432/lore
+      LORE_PORT: "8765"
+      LORE_API_KEY: "${LORE_API_KEY:-<LOCAL_LORE_KEY>}"
+      LORE_LLM_API_KEY: ""
+      LORE_ENRICHMENT_ENABLED: "false"
+      LORE_FACT_EXTRACTION: "false"
+      LORE_CLASSIFY: "false"
+      LORE_KNOWLEDGE_GRAPH: "false"
+      LORE_GRAPH_EXTRACTION_ENABLED: "false"
+    ports:
+      - "8765:8765"
+    networks: [neuro-net]
+    healthcheck:  # [批次7]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8765/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # ---------- MemOS（前额叶调度，Neo4j + Qdrant）----------
+  mos-neo4j:
+    image: neo4j:5.26-community
+    container_name: neuro-mos-neo4j
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-<LOCAL_NEO4J_PASSWORD>}
+    volumes:
+      - mos-neo4j-data:/data
+    networks: [neuro-net]
+    healthcheck:  # [批次7]
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p ${NEO4J_PASSWORD:-<LOCAL_NEO4J_PASSWORD>} 'RETURN 1' > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  mos-qdrant:
+    image: qdrant/qdrant:latest
+    container_name: neuro-mos-qdrant
+    volumes:
+      - mos-qdrant-data:/qdrant/storage
+    networks: [neuro-net]
+    # qdrant 镜像无 curl/wget/python，无法健康探测；用 start_period 给足启动时间
+    # depends_on 对它的依赖退回 service_started（见 mos 服务）
+
+  mos:
+    image: neuro-mos-full:latest
+    container_name: neuro-mos
+    restart: unless-stopped
+    depends_on:  # [批次7] neo4j 等健康；qdrant 无探测工具，退回 started
+      mos-neo4j:
+        condition: service_healthy
+      mos-qdrant:
+        condition: service_started
+    entrypoint: bash
+    command: -c "python -m uvicorn memos.api.server_api:app --host 0.0.0.0 --port 8001"
+    environment:
+      OPENAI_API_KEY: "EMPTY"
+      OPENAI_API_BASE: "https://api.openai.com/v1"
+      MEMRADER_API_BASE: "https://api.openai.com/v1"
+      MEMRADER_MODEL: "gpt-4o-mini"
+      MEMREADER_GENERAL_MODEL: "openai/gpt-4o-mini"
+      MOS_CHAT_MODEL: "gpt-4o-mini"
+      MOS_EMBEDDER_MODEL: "text-embedding-3-small"
+      ENABLE_INTERNET: "false"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      NEO4J_URI: "bolt://neuro-mos-neo4j:7687"
+      NEO4J_USER: "neo4j"
+      NEO4J_PASSWORD: "${NEO4J_PASSWORD:-<LOCAL_NEO4J_PASSWORD>}"
+      NEO4J_DB_NAME: "neo4j"
+      EMBEDDING_DIMENSION: "1536"
+      QDRANT_HOST: "neuro-mos-qdrant"
+      QDRANT_PORT: "6333"
+      QDRANT_URL: "http://neuro-mos-qdrant:6333"
+    ports:
+      - "8001:8001"
+    networks: [neuro-net]
+    healthcheck:  # [批次7]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/docs', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  hindsight-data:
+  lore-db-data:
+  mos-neo4j-data:
+  mos-qdrant-data:
+
+networks:
+  neuro-net:
+    name: neuro-net

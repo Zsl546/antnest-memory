@@ -1,0 +1,38 @@
+# Runtime data and local state
+app/data/
+app/logs/
+app/.venv/
+app/.venvs/
+app/.memos/
+app/obsidian-vault/
+app/models/
+service/logs/
+service/pids/
+service/backups/
+service/config.ps1
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.key
+key.txt
+secrets/
+
+# Build and test artifacts
+dist/
+coverage/
+*.log
+*.tmp
+*.bak
+*.bak-*
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Editor and OS files
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

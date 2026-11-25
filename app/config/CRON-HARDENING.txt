@@ -1,0 +1,23 @@
+# 神经大脑长期隐患补强 · cron 模板（S2/S4/S5/S6/A2）
+# 纯新增：不修改既有 orchestrator/CRON-TEMPLATE.txt。
+# 纪律：所有动作走 hardening_daemon，必须显式 --db 指向受控库路径（零污染，
+#       禁止默认写 data/ 或 ~/.neuro-brain）；dry-run 是默认，需 --apply 才落库。
+# 安装：crontab -e 后按需粘贴（路径/库路径按实际调整）。
+#
+# DB 路径变量（在 crontab 顶部定义一次）
+NEURO_HARDEN_DB=/path/to/controlled/memory.db
+#
+# 每 5 分钟：outbox 重放治理 + TTL 补跑（daemon --once 内含 S2/S5，默认 dry-run）
+*/5 * * * * cd /workspace/neuro-brain && .venv/bin/python -m orchestrator.hardening.hardening_daemon --once --db "$NEURO_HARDEN_DB" >> /var/log/neuro-hardening.log 2>&1
+#
+# 每天 03:10：provenance 孤儿扫描 + 陈旧候选扫描（先 dry-run 观察，确认后加 --apply）
+10 3 * * * cd /workspace/neuro-brain && .venv/bin/python -m orchestrator.hardening.hardening_daemon --sweep-provenance --db "$NEURO_HARDEN_DB" >> /var/log/neuro-hardening.log 2>&1
+20 3 * * * cd /workspace/neuro-brain && .venv/bin/python -m orchestrator.hardening.hardening_daemon --scan-stale --db "$NEURO_HARDEN_DB" >> /var/log/neuro-hardening.log 2>&1
+#
+# 每 10 分钟：容器就绪探测（失败且确认需恢复时，由值班人显式带 --apply 调 recover）
+*/10 * * * * cd /workspace/neuro-brain && NEURO_READINESS_LOG=/var/log/neuro-readiness.jsonl bash docker/neuro-readiness.sh >> /var/log/neuro-readiness.log 2>&1
+#
+# 说明：
+#  - 持续按时执行依赖 cron/常驻（环境责任），代码只保证"启动补跑"（诚实边界 R1）。
+#  - recover-neuro.sh 默认 dry-run，须值班人确认后显式 --apply；白名单为空拒绝操作。
+#  - 日志路径用 /var/log 等受控路径；不要写生产 data/ 或 ~/.neuro-brain。

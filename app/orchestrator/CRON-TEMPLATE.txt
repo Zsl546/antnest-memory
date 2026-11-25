@@ -1,0 +1,12 @@
+# Neuro-Orchestrator 维护调度 crontab 模板
+# 安装：crontab -e 后粘贴以下行（路径按实际调整）
+#
+# 每 5 分钟重放一次失败投递队列（outbox）
+*/5 * * * * cd /workspace/neuro-brain && .venv/bin/python -m orchestrator.outbox --once >> /var/log/neuro-outbox.log 2>&1
+#
+# 每天凌晨 3:00 执行衰减归档 + 日志清理 + 投递重放
+0 3 * * * cd /workspace/neuro-brain && .venv/bin/python -m orchestrator.scheduler --tick >> /var/log/neuro-maintain.log 2>&1
+#
+# 说明：
+#  - 若使用常驻--forever进程，则无需上面两条 cron。
+#  - 容器化部署时，可另起一个 sidecar 容器跑 scheduler --forever。

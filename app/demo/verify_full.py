@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""完全体验证脚本：核心闭环 → 外部引擎健康 → 中枢投递 → 检索融合。
+
+无 Key 环境下，外部引擎容器仍可验证「服务健康 + 中枢确实投递成功」；
+LLM 抽取功能缺席属预期（脚本会如实标注，不误报为失败）。
+"""
+import os
+import sys
+import json
+import urllib.request
+import urllib.error
+
+os.environ.setdefault("NEURO_DB_PATH", "/tmp/verify-full.db")
+DB = os.environ["NEURO_DB_PATH"]
+if os.path.exists(DB):
+    os.remove(DB)
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from orchestrator.brain import NeuroBrain
+from orchestrator.config import Config
+
+ENGINES = {
+    "hindsight": ("http://localhost:8888", "/health"),
+    "lore": ("http://localhost:8765", "/health"),
+    "mos": ("http://localhost:8001", "/health"),
+}
+
+def probe(name, base, path):
+    """HTTP 健康探测，返回 (是否可达, 状态码/错误)。"""
+    url = base.rstrip("/") + path
+    try:
+        with urllib.request.urlopen(url, timeout=4) as r:
+            return True, r.status
+    except urllib.error.HTTPError as e:
+        # 404 也算「服务活着」，只是该路径不存在
+        return True, e.code
+    except Exception as e:
+        return False, str(e)[:80]
+
+def main():
+    cfg = Config()
+    print("=" * 68)
+    print("神经元大脑 · 完全体验证")
+    print("=" * 68)
+    print(f"DB: {DB}")
+    print(f"降级模式: {cfg.degraded()}  "
+          f"(hindsight={cfg.enable_hindsight}, lore={cfg.enable_lore}, mos={cfg.enable_mos})")
+    print()
+
+    # ---------- 层 1：核心闭环（不依赖任何引擎）----------
+    print("【层 1】核心降噪闭环（纯本地，零依赖）")
+    brain = NeuroBrain()
+    r1 = brain.remember("用户决定采用 PostgreSQL 作为主数据库，因为它支持 JSONB 字段")
+    r2 = brain.remember("用户决定采用 PostgreSQL 作为主数据库，因为支持 JSONB")
+    r3 = brain.remember("嗯")  # 噪音，应被门控拦截
+    print(f"  写入正常记忆      -> {r1.status}")
+    print(f"  写入近似重复记忆  -> {r2.status}  (期望 duplicate)")
+    print(f"  写入噪音'嗯'       -> {r3.status}  (期望 rejected)")
+    hits = brain.recall("主数据库")
+    print(f"  检索'主数据库'     -> {len(hits)} 条")
+    core_ok = (r1.status == "stored" and r2.status == "duplicate"
+               and r3.status == "rejected" and len(hits) >= 1)
+    print(f"  {'✅ 核心闭环通过' if core_ok else '❌ 核心闭环失败'}")
+    print()
+
+    # ---------- 层 2：外部引擎服务健康 ----------
+    print("【层 2】外部引擎服务健康探测（HTTP）")
+    health = {}
+    for name, (base, path) in ENGINES.items():
+        ok, detail = probe(name, base, path)
+        health[name] = ok
+        print(f"  {name:12s} {'✅ 可达' if ok else '❌ 不可达'}  ({detail})")
+    print()
+
+    # ---------- 层 3：中枢投递（引擎启用时）----------
+    print("【层 3】中枢 → 引擎投递验证")
+    if cfg.degraded():
+        print("  ⚠️ 当前为降级模式（三个外部开关=0），跳过真实 HTTP 投递")
+        print("     投递逻辑已在 router.dispatch() 中就绪，置 1 即生效")
+        dispatch_ok = None
+    else:
+        from orchestrator.router import EngineRouter
+        router = EngineRouter(cfg, brain.store)
+        payload = {"content": "验证投递：会话缓存使用 Redis", "mem_type": "fact"}
+        # 修复：to_dict() 的键名是 enable_<engine>，不是 <engine>
+        for layer in ["hindsight", "lore", "mos"]:
+            if cfg.to_dict()[f"enable_{layer}"]:
+                res = router.dispatch(layer, payload)
+                print(f"  {layer:12s} -> {res}")
+        dispatch_ok = True
+    print()
+
+    # ---------- 汇总 ----------
+    print("=" * 68)
+    print("汇总")
+    print("=" * 68)
+    print(f"  核心降噪闭环      : {'✅ 通过' if core_ok else '❌ 失败'}")
+    print(f"  引擎服务可达      : " + ", ".join(f"{k}={'✅' if v else '❌'}" for k, v in health.items()))
+    print(f"  中枢真实投递      : " + ("⚠️ 降级未测" if dispatch_ok is None else "✅ 已测"))
+    print()
+    print("说明：无 LLM Key 时，引擎容器即使启动，其「事实抽取/图谱构建」")
+    print("      会降级或报错，这属预期；不影响核心降噪与本地存储。")
+    return 0 if core_ok else 1
+
+if __name__ == "__main__":
+    sys.exit(main())

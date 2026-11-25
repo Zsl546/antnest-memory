@@ -1,0 +1,443 @@
+{
+  "system-overview": [
+    "five-engine-roles",
+    "mcp-tools",
+    "permanent-memory",
+    "six-defense-lines"
+  ],
+  "six-defense-lines": [
+    "five-engine-roles",
+    "mcp-tools",
+    "permanent-memory",
+    "system-overview"
+  ],
+  "permanent-memory": [
+    "five-engine-roles",
+    "mcp-tools",
+    "outbox-retry-queue",
+    "six-defense-lines",
+    "sqlite-main-database",
+    "storage-containers-overview",
+    "system-overview"
+  ],
+  "mcp-tools": [
+    "five-engine-roles",
+    "permanent-memory",
+    "six-defense-lines",
+    "system-overview"
+  ],
+  "five-engine-roles": [
+    "mcp-tools",
+    "permanent-memory",
+    "six-defense-lines",
+    "system-overview"
+  ],
+  "five-environment-brains": [
+    "cortex-dual-loop",
+    "environment-brain-databases",
+    "internal-guardian",
+    "neuro-get-guidance",
+    "output-writeback-contract",
+    "project-vector-brain-integration",
+    "responsibility-boundaries",
+    "rrf-decision-support",
+    "three-tier-adjudication",
+    "user-material-ingest"
+  ],
+  "rrf-decision-support": [
+    "cortex-dual-loop",
+    "five-environment-brains",
+    "internal-guardian",
+    "neuro-get-guidance",
+    "output-writeback-contract",
+    "project-vector-brain-integration",
+    "responsibility-boundaries",
+    "three-tier-adjudication",
+    "user-material-ingest"
+  ],
+  "project-vector-brain-integration": [
+    "cortex-dual-loop",
+    "five-environment-brains",
+    "internal-guardian",
+    "neuro-get-guidance",
+    "output-writeback-contract",
+    "responsibility-boundaries",
+    "rrf-decision-support",
+    "three-tier-adjudication",
+    "user-material-ingest"
+  ],
+  "responsibility-boundaries": [
+    "cortex-dual-loop",
+    "five-environment-brains",
+    "internal-guardian",
+    "neuro-get-guidance",
+    "output-writeback-contract",
+    "project-vector-brain-integration",
+    "rrf-decision-support",
+    "three-tier-adjudication",
+    "user-material-ingest"
+  ],
+  "output-writeback-contract": [
+    "cortex-dual-loop",
+    "five-environment-brains",
+    "internal-guardian",
+    "neuro-get-guidance",
+    "project-vector-brain-integration",
+    "responsibility-boundaries",
+    "rrf-decision-support",
+    "three-tier-adjudication",
+    "user-material-ingest"
+  ],
+  "three-tier-adjudication": [
+    "cortex-dual-loop",
+    "five-environment-brains",
+    "internal-guardian",
+    "neuro-get-guidance",
+    "output-writeback-contract",
+    "project-vector-brain-integration",
+    "responsibility-boundaries",
+    "rrf-decision-support",
+    "user-material-ingest"
+  ],
+  "neuro-get-guidance": [
+    "cortex-dual-loop",
+    "five-environment-brains",
+    "internal-guardian",
+    "output-writeback-contract",
+    "project-vector-brain-integration",
+    "responsibility-boundaries",
+    "rrf-decision-support",
+    "three-tier-adjudication",
+    "user-material-ingest"
+  ],
+  "internal-guardian": [
+    "cortex-dual-loop",
+    "five-environment-brains",
+    "neuro-get-guidance",
+    "output-writeback-contract",
+    "project-vector-brain-integration",
+    "responsibility-boundaries",
+    "rrf-decision-support",
+    "three-tier-adjudication",
+    "user-material-ingest"
+  ],
+  "user-material-ingest": [
+    "cortex-dual-loop",
+    "five-environment-brains",
+    "internal-guardian",
+    "neuro-get-guidance",
+    "output-writeback-contract",
+    "project-vector-brain-integration",
+    "responsibility-boundaries",
+    "rrf-decision-support",
+    "three-tier-adjudication"
+  ],
+  "cortex-dual-loop": [
+    "environment-brain-databases",
+    "five-environment-brains",
+    "internal-guardian",
+    "neuro-get-guidance",
+    "outbox-retry-queue",
+    "output-writeback-contract",
+    "project-vector-brain-integration",
+    "responsibility-boundaries",
+    "rrf-decision-support",
+    "three-tier-adjudication",
+    "user-material-ingest"
+  ],
+  "long-term-risk-hardening": [
+    "cqrs-independent-verification",
+    "full-stack-verification",
+    "fullblood-verification-vuln-fix",
+    "internal-guardian",
+    "judge-on-demand",
+    "local-first-algorithms",
+    "long-term-risk-analysis",
+    "prefix-cache-stable-prompt",
+    "token-cost-reduction-overview"
+  ],
+  "full-stack-verification": [
+    "cqrs-independent-verification",
+    "fullblood-verification-vuln-fix",
+    "judge-on-demand",
+    "local-first-algorithms",
+    "long-term-risk-analysis",
+    "long-term-risk-hardening",
+    "prefix-cache-stable-prompt",
+    "token-cost-reduction-overview"
+  ],
+  "judge-on-demand": [
+    "cqrs-independent-verification",
+    "full-stack-verification",
+    "fullblood-verification-vuln-fix",
+    "local-first-algorithms",
+    "long-term-risk-analysis",
+    "long-term-risk-hardening",
+    "prefix-cache-stable-prompt",
+    "token-cost-reduction-overview"
+  ],
+  "prefix-cache-stable-prompt": [
+    "cqrs-independent-verification",
+    "full-stack-verification",
+    "fullblood-verification-vuln-fix",
+    "judge-on-demand",
+    "local-first-algorithms",
+    "long-term-risk-analysis",
+    "token-cost-reduction-overview"
+  ],
+  "local-first-algorithms": [
+    "cqrs-independent-verification",
+    "full-stack-verification",
+    "fullblood-verification-vuln-fix",
+    "judge-on-demand",
+    "long-term-risk-analysis",
+    "long-term-risk-hardening",
+    "prefix-cache-stable-prompt",
+    "token-cost-reduction-overview"
+  ],
+  "token-cost-reduction-overview": [
+    "cqrs-independent-verification",
+    "full-stack-verification",
+    "fullblood-verification-vuln-fix",
+    "judge-on-demand",
+    "local-first-algorithms",
+    "long-term-risk-analysis",
+    "long-term-risk-hardening",
+    "prefix-cache-stable-prompt"
+  ],
+  "long-term-risk-analysis": [
+    "cqrs-independent-verification",
+    "full-stack-verification",
+    "fullblood-verification-vuln-fix",
+    "judge-on-demand",
+    "local-first-algorithms",
+    "long-term-risk-hardening",
+    "prefix-cache-stable-prompt",
+    "token-cost-reduction-overview"
+  ],
+  "fullblood-verification-vuln-fix": [
+    "cqrs-independent-verification",
+    "full-stack-verification",
+    "judge-on-demand",
+    "long-term-risk-analysis",
+    "long-term-risk-hardening",
+    "token-cost-reduction-overview"
+  ],
+  "cqrs-independent-verification": [
+    "full-stack-verification",
+    "fullblood-verification-vuln-fix",
+    "judge-on-demand",
+    "local-first-algorithms",
+    "long-term-risk-analysis",
+    "long-term-risk-hardening",
+    "prefix-cache-stable-prompt",
+    "token-cost-reduction-overview"
+  ],
+  "provenance-and-tombstone": [
+    "contamination-defense",
+    "distill",
+    "global-curated-layer",
+    "hundred-twenty-day-delete-candidate",
+    "ninety-day-archive-review",
+    "project-vector-knowledge-base",
+    "sqlite-main-database",
+    "ttl-lifecycle-state-machine"
+  ],
+  "project-vector-knowledge-base": [
+    "contamination-defense",
+    "distill",
+    "global-curated-layer",
+    "hundred-twenty-day-delete-candidate",
+    "ninety-day-archive-review",
+    "provenance-and-tombstone",
+    "ttl-lifecycle-state-machine"
+  ],
+  "distill": [
+    "contamination-defense",
+    "global-curated-layer",
+    "hundred-twenty-day-delete-candidate",
+    "knowledge-base-resident-container",
+    "ninety-day-archive-review",
+    "project-vector-knowledge-base",
+    "ttl-lifecycle-state-machine"
+  ],
+  "global-curated-layer": [
+    "contamination-defense",
+    "distill",
+    "global-curated-physical-layout",
+    "hundred-twenty-day-delete-candidate",
+    "ninety-day-archive-review",
+    "project-vector-knowledge-base",
+    "provenance-and-tombstone",
+    "ttl-lifecycle-state-machine"
+  ],
+  "ttl-lifecycle-state-machine": [
+    "contamination-defense",
+    "distill",
+    "global-curated-layer",
+    "global-curated-physical-layout",
+    "hundred-twenty-day-delete-candidate",
+    "ninety-day-archive-review",
+    "project-vector-knowledge-base",
+    "provenance-and-tombstone"
+  ],
+  "ninety-day-archive-review": [
+    "contamination-defense",
+    "distill",
+    "global-curated-layer",
+    "hundred-twenty-day-delete-candidate",
+    "project-vector-knowledge-base",
+    "provenance-and-tombstone",
+    "ttl-lifecycle-state-machine"
+  ],
+  "hundred-twenty-day-delete-candidate": [
+    "contamination-defense",
+    "distill",
+    "global-curated-layer",
+    "ninety-day-archive-review",
+    "project-vector-knowledge-base",
+    "provenance-and-tombstone",
+    "ttl-lifecycle-state-machine"
+  ],
+  "contamination-defense": [
+    "distill",
+    "global-curated-layer",
+    "hundred-twenty-day-delete-candidate",
+    "ninety-day-archive-review",
+    "project-vector-knowledge-base",
+    "provenance-and-tombstone",
+    "ttl-lifecycle-state-machine"
+  ],
+  "temporal-decay": [
+    "engine-router",
+    "quality-gate",
+    "rrf-fusion",
+    "semantic-dedup",
+    "snapshot-to-vault",
+    "supersede",
+    "token-budget-gate",
+    "ttl-lifecycle-state-machine"
+  ],
+  "semantic-dedup": [
+    "engine-router",
+    "quality-gate",
+    "rrf-fusion",
+    "snapshot-to-vault",
+    "supersede",
+    "temporal-decay",
+    "token-budget-gate"
+  ],
+  "quality-gate": [
+    "engine-router",
+    "rrf-fusion",
+    "semantic-dedup",
+    "snapshot-to-vault",
+    "supersede",
+    "temporal-decay",
+    "token-budget-gate"
+  ],
+  "snapshot-to-vault": [
+    "engine-router",
+    "quality-gate",
+    "rrf-fusion",
+    "semantic-dedup",
+    "storage-containers-overview",
+    "supersede",
+    "temporal-decay",
+    "token-budget-gate"
+  ],
+  "supersede": [
+    "engine-router",
+    "quality-gate",
+    "rrf-fusion",
+    "semantic-dedup",
+    "snapshot-to-vault",
+    "sqlite-main-database",
+    "temporal-decay",
+    "token-budget-gate"
+  ],
+  "rrf-fusion": [
+    "engine-router",
+    "quality-gate",
+    "semantic-dedup",
+    "snapshot-to-vault",
+    "supersede",
+    "temporal-decay",
+    "token-budget-gate"
+  ],
+  "token-budget-gate": [
+    "engine-router",
+    "quality-gate",
+    "rrf-fusion",
+    "semantic-dedup",
+    "snapshot-to-vault",
+    "supersede",
+    "temporal-decay"
+  ],
+  "engine-router": [
+    "outbox-retry-queue",
+    "quality-gate",
+    "rrf-fusion",
+    "semantic-dedup",
+    "snapshot-to-vault",
+    "storage-containers-overview",
+    "supersede",
+    "temporal-decay",
+    "token-budget-gate"
+  ],
+  "storage-containers-overview": [
+    "environment-brain-databases",
+    "global-curated-physical-layout",
+    "knowledge-base-resident-container",
+    "outbox-retry-queue",
+    "project-folder-isolation",
+    "sqlite-main-database"
+  ],
+  "sqlite-main-database": [
+    "environment-brain-databases",
+    "global-curated-physical-layout",
+    "knowledge-base-resident-container",
+    "outbox-retry-queue",
+    "project-folder-isolation",
+    "storage-containers-overview"
+  ],
+  "project-folder-isolation": [
+    "environment-brain-databases",
+    "global-curated-physical-layout",
+    "knowledge-base-resident-container",
+    "outbox-retry-queue",
+    "sqlite-main-database",
+    "storage-containers-overview"
+  ],
+  "knowledge-base-resident-container": [
+    "environment-brain-databases",
+    "global-curated-physical-layout",
+    "outbox-retry-queue",
+    "project-folder-isolation",
+    "sqlite-main-database",
+    "storage-containers-overview"
+  ],
+  "global-curated-physical-layout": [
+    "environment-brain-databases",
+    "knowledge-base-resident-container",
+    "outbox-retry-queue",
+    "project-folder-isolation",
+    "sqlite-main-database",
+    "storage-containers-overview"
+  ],
+  "environment-brain-databases": [
+    "global-curated-physical-layout",
+    "knowledge-base-resident-container",
+    "outbox-retry-queue",
+    "project-folder-isolation",
+    "sqlite-main-database",
+    "storage-containers-overview"
+  ],
+  "outbox-retry-queue": [
+    "global-curated-physical-layout",
+    "knowledge-base-resident-container",
+    "project-folder-isolation",
+    "sqlite-main-database",
+    "storage-containers-overview"
+  ]
+}

@@ -1,0 +1,14 @@
+# 扩展调度 crontab 模板（独立新文件，不改原 orchestrator/CRON-TEMPLATE.txt）
+# 重要：安装前先把 config/extensions.yaml 的 enable_extension 及所需 enable_* 开关改为 true，
+#       并保持默认 false 的"零影响"基线；开关未打开时下面的 cron 只会输出 no-op。
+#
+# 每 30 分钟跑一次扩展维护单步（采集→清洗→门控→暂存→TTL→精选→独立评估）
+*/30 * * * * cd /workspace/neuro-brain && .venv/bin/python demo/extension_cli.py --tick >> /var/log/neuro-extension.log 2>&1
+#
+# 或者：用常驻进程替代上面的 cron（二选一，不要同时启用）
+# @reboot cd /workspace/neuro-brain && .venv/bin/python demo/extension_cli.py --forever >> /var/log/neuro-extension.log 2>&1
+#
+# 说明：
+#  - judge=llm 需先设置环境变量 DEEPSEEK_API_KEY；无 Key 会自动降级 HumanJudge（NEED_HUMAN）。
+#  - backend=mcp 需由宿主注入 library_search/clip_page/library_upload；无 client 自动降级 local。
+#  - schedule（原有维护）与 extension（新扩展）是两个独立入口，互不调用、互不修改。

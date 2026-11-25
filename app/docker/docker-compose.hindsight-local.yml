@@ -1,0 +1,13 @@
+services:
+  hindsight:
+    image: neuro-hindsight-local:latest
+    environment:
+      HINDSIGHT_API_LLM_PROVIDER: "none"
+      HINDSIGHT_API_EMBEDDINGS_PROVIDER: "onnx"
+    ports:
+      - "8888:8888"
+      - "9999:9999"
+    volumes:
+      - hindsight-data:/home/hindsight/.pg0
+volumes:
+  hindsight-data:

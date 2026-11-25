@@ -1,0 +1,35 @@
+# 扩展调度开关（第 4 个配置文件）——所有开关默认 false：不打开时系统行为与现在完全一致
+# 打开前请先确认：judge 凭证（DEEPSEEK_API_KEY）与资料库 client 由宿主注入，勿写入本文件
+version: 1
+
+# ---- 逐步开关（默认全关）----
+enable_extension: true         # 总开关；2026-11-25 开，接通资料库（宿主凭证缺失时自动降级 local）
+enable_collect: false          # 采集 collector.run_once
+enable_clean: false            # 清洗 cleaner.extract_main
+enable_gate_dedup: false       # 质量门控 + 去重（确定性结构校验，不做语义裁决）
+enable_stage: false            # 暂存 store_kb.stage_item（无来源不入库）
+enable_lifecycle: false        # TTL review_once（90d 压缩 / 120d 人审候选）
+enable_curation: false         # 精选 promote_once（PROMOTE 仍须人终审）
+enable_verify: false           # 独立评估 verify_all（只读）
+
+# ---- 适配器选择 ----
+backend: mcp                   # local | mcp；mcp 需宿主注入 client，否则 warning+降级 local
+judge: llm                     # 2026-11-25 接真实裁决链；密钥只从 DEEPSEEK_API_KEY 环境变量读，不落本文件
+judge_model: "deepseek-chat"   # 实测：deepseek-flash 在 chat/completions 端点返回空内容；deepseek-chat 输出 KEEP|0.9 可解析
+judge_base_url: "https://api.deepseek.com"
+judge_timeout: 10.0
+judge_max_tokens: 16
+judge_min_confidence: 0.6      # 低于此置信度降级 NEED_HUMAN
+
+# ---- 调度周期（秒）----
+tick_interval_seconds: 3600.0
+
+# ---- 流水线参数 ----
+collect_seeds: []              # 采集入口 URL（受 whitelist.yaml 约束）
+project: "default-project"     # 暂存项目隔离键
+staging_state: "staging"       # 采集入库状态；approved 才是精选候选
+reviewer: "system_tick"
+db_path: ""                    # 空 = 沿用 NEURO_DB_PATH / ~/.neuro-brain/memory.db
+verify_query: ""
+verify_targets_a: []
+verify_targets_b: []

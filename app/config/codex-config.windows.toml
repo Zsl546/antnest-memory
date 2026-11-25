@@ -1,0 +1,52 @@
+# ============================================================
+# Codex CLI MCP 配置片段（Windows 版 · 占位符模板）
+# 把下面这段合并进 %USERPROFILE%\.codex\config.toml
+# （若已有其他 mcp_servers 请并列追加，不要删除别人的段）
+#
+# 占位符 <NEURO_BRAIN_ROOT> 代表项目根，例如 C:\neuro-brain。
+# 一键挂载推荐用：powershell -ExecutionPolicy ByPass -File .\demo\mount_to_codex.ps1
+# 该脚本优先走 codex 原生命令；加 -UseTomlEdit 才用本模板做行级合并。
+#
+# ★ Windows 路径必须写在 TOML 单引号里（literal string）★
+#   TOML 双引号字符串会把 \ 当转义符：C:\Users 里的 \U、\n 等
+#   会触发"无效转义"解析错误，是 Windows 配置最常见的坑。
+#   单引号字面字符串中 \ 就是普通字符，路径原样保留，最稳。
+#   例：command = 'C:\neuro-brain\.venv\Scripts\python.exe'  ✅
+#       command = "C:\neuro-brain\.venv\Scripts\python.exe"  ❌ 可能解析失败
+#
+# 关键设计：Codex 只挂载 neuro-brain 一个记忆入口，
+# 而不是把 Hindsight/lore/MemOS 五个 MCP 全挂上去互相打架。
+#
+# 启动方式（本机口径 2026-11-25）：以 codex_bridge.py 脚本入口启动。
+# bridge 自检五端口 → 缺失时唤醒 watchdog → 进程内转交 mcp_server_guardian。
+# 服务目录 <NEURO_SERVICE_DIR> 默认 <NEURO_SERVICE_ROOT>，挂载脚本会自动替换。
+# 不要改成 command = 'python' + args = ['...\orchestrator\mcp_server.py']：
+# 直接执行 .py 会因相对导入（from .brain import NeuroBrain）报
+# ImportError: attempted relative import with no known parent package。
+# ============================================================
+
+[mcp_servers.neuro-brain]
+command = '<NEURO_BRAIN_ROOT>\.venv\Scripts\python.exe'
+args = ['<NEURO_SERVICE_DIR>\codex_bridge.py']
+
+[mcp_servers.neuro-brain.env]
+PYTHONPATH = '<NEURO_BRAIN_ROOT>'
+NEURO_DB_PATH = '<NEURO_BRAIN_ROOT>\data\memory.db'
+NEURO_VAULT_PATH = '<NEURO_BRAIN_ROOT>\obsidian-vault'
+PYTHONUTF8 = '1'
+# 全开口径（与本机一致）：引擎已落盘并在线，不做降级
+NEURO_ENABLE_HINDSIGHT = '1'
+NEURO_ENABLE_LORE = '1'
+NEURO_ENABLE_MOS = '1'
+HINDSIGHT_URL = 'http://127.0.0.1:8888'
+LORE_API_URL = 'http://127.0.0.1:8765'
+LORE_API_KEY = '<GENERATED_LORE_KEY>'
+MOS_API_URL = 'http://127.0.0.1:8001'
+
+# ------------------------------------------------------------
+# 【基础入口备选 · 7 工具】默认挂载守护入口（7 基础 + 4 守护 = 11 工具）。
+# 若只要基础 7 工具（不暴露 neuro_guard_*），把上方 args 改为：
+#   args = ['-m', 'orchestrator.mcp_server']
+# 其余 command / env 保持不变。两个入口二选一，勿同名并存。
+# 守护阈值见 config/guardian.yaml（R1 激进全开）。
+# ------------------------------------------------------------

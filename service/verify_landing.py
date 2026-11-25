@@ -1,0 +1,528 @@
+"""【真实落地 · 从0全局完整验证】关掉保险后的生产库真实落地回归。
+
+用户指令：「关掉保险，全部真实落地后，从0全局完整验证，要求所有功能全部实际
+本地满血运行，完全符合设计，可以补齐所需环境或内容，不做任何功能或框架上的修改」。
+
+本脚本不修改任何功能/框架代码，只做：
+  1) 生产主库补齐专用、可识别、可精确回滚的边界内容（LANDING_PROBE 标记）
+  2) 逐模块用公开 API 真实调用（dry_run=False / --apply），读回逐条核对设计契约
+  3) 主链路 scheduler.tick + hardening_daemon.run_once(apply_changes=True) 真实跑
+  4) 核对现有 182 条业务记忆 / 258 条 provenance / 182 条 done outbox 基线零改写
+  5) 输出 PASS/FAIL 清单与造数回滚清单（JSON）
+
+用法：
+  PY=".../neuro-brain/.venv/Scripts/python.exe"
+  "$PY" <NEURO_SERVICE_ROOT>/verify_landing.py
+  "$PY" <NEURO_SERVICE_ROOT>/verify_landing.py --rollback   # 精确回滚造数
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sqlite3
+import sys
+import time
+from pathlib import Path
+
+from paths import MAIN_DB, PROJECT_ROOT as ROOT, SERVICE_ROOT
+
+BACKUP_PTR = SERVICE_ROOT / "backups" / ".landing_latest"
+STATE_JSON = SERVICE_ROOT / "backups" / "landing_probe_ids.json"
+sys.path.insert(0, str(ROOT))
+
+CHECKS: list[dict] = []
+DAY = 86400.0
+MARK = "[LANDING_PROBE:"
+SRC = "LANDING_PROBE"
+LAYER = "LANDING_PROBE"
+
+
+def check(name: str, ok: bool, detail="") -> None:
+    CHECKS.append({"name": name, "ok": bool(ok), "detail": str(detail)[:400]})
+    print(("PASS " if ok else "FAIL ") + name + " :: " + str(detail)[:220], flush=True)
+
+
+def _hash(s: str) -> str:
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def _cleanup(conn: sqlite3.Connection) -> None:
+    """从0：精确删除上一次造数痕迹（含治理日志孤儿行），绝不碰业务数据。
+
+    清理依据只有两类：专用标记（content LIKE / source / layer），以及
+    「mem_id / prov_id 指向已删探针行的孤儿治理日志」。业务 182 条记忆与
+    258 条 provenance 均不受影响（末尾 baseline_snapshot 逐字段复核）。
+    """
+    for t in ("stale_candidate", "lifecycle_review", "tombstone", "mem_feedback",
+              "access_log", "supersede_log"):
+        try:
+            conn.execute(f"DELETE FROM {t} WHERE mem_id IN "
+                         f"(SELECT id FROM memories WHERE content LIKE ?)", (MARK + "%",))
+        except sqlite3.Error:
+            pass
+    try:
+        conn.execute("DELETE FROM provenance_gc_log WHERE prov_id IN "
+                     "(SELECT id FROM ingest_provenance WHERE source=?)", (SRC,))
+    except sqlite3.Error:
+        pass
+    conn.execute("DELETE FROM ingest_provenance WHERE source=?", (SRC,))
+    conn.execute("DELETE FROM outbox WHERE layer=?", (LAYER,))
+    conn.execute("DELETE FROM memories WHERE content LIKE ?", (MARK + "%",))
+    # 治理日志孤儿行：A2 的 evidence / GC 日志不含标记，按引用完整性清理
+    for t in ("stale_candidate", "lifecycle_review", "tombstone", "mem_feedback",
+              "access_log", "supersede_log"):
+        try:
+            conn.execute(f"DELETE FROM {t} WHERE mem_id NOT IN (SELECT id FROM memories)")
+        except sqlite3.Error:
+            pass
+    try:
+        conn.execute("DELETE FROM provenance_gc_log WHERE prov_id NOT IN "
+                     "(SELECT id FROM ingest_provenance)")
+    except sqlite3.Error:
+        pass
+    conn.commit()
+
+
+def _insert_mem(conn, tag: str, *, age_days: float, importance: float = 1.3,
+                access_count: int = 0, status: str = "active",
+                exact_hash: str | None = None) -> int:
+    content = f"{MARK}{tag}] 真实落地边界内容 {tag} " + _hash(tag)[:12]
+    cur = conn.execute(
+        "INSERT INTO memories(exact_hash,simhash,content,mem_type,layers,quality,"
+        "importance,status,created_at,last_access,access_count,meta) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        (exact_hash or _hash(content), "0", content, "fact", "[]", 1.0,
+         importance, status, time.time() - age_days * DAY,
+         time.time() - age_days * DAY, access_count,
+         json.dumps({"landing_probe": True, "tag": tag})))
+    return int(cur.lastrowid)
+
+
+def _insert_outbox(conn, tag: str, *, status: str, age_days: float,
+                   attempts: int = 0, next_retry_days: float = 10.0) -> int:
+    cur = conn.execute(
+        "INSERT INTO outbox(layer,payload,status,attempts,last_error,created_at,next_retry) "
+        "VALUES (?,?,?,?,?,?,?)",
+        (LAYER, json.dumps({"tag": tag, "landing_probe": True}),
+         status, attempts, None, time.time() - age_days * DAY,
+         time.time() + next_retry_days * DAY))
+    return int(cur.lastrowid)
+
+
+def _insert_prov(conn, tag: str, *, mem_id: int, sync_status: str,
+                 age_days: float = 0.0) -> int:
+    cur = conn.execute(
+        "INSERT INTO ingest_provenance(mem_id,source,project,kb_node_id,sync_status,at) "
+        "VALUES (?,?,?,?,?,?)",
+        (mem_id, SRC, "landing-probe", None, sync_status,
+         time.time() - age_days * DAY))
+    return int(cur.lastrowid)
+
+
+def seed(conn) -> dict:
+    now = time.time()
+    ids: dict = {"mem": {}, "outbox": {}, "prov": {}}
+    # --- A2 age_low_access（active + last_access<=180d + access_count<=1）---
+    ids["mem"]["a2_age_1"] = _insert_mem(conn, "a2_age_1", age_days=200.0)
+    ids["mem"]["a2_age_2"] = _insert_mem(conn, "a2_age_2", age_days=190.0)
+    # --- A2 保持活跃（recent，不该命中 age_low_access）---
+    ids["mem"]["a2_fresh"] = _insert_mem(conn, "a2_fresh", age_days=0.01)
+    # --- TTL 90d 自动压缩 ---
+    ids["mem"]["ttl90_a"] = _insert_mem(conn, "ttl90_a", age_days=100.0)
+    ids["mem"]["ttl90_b"] = _insert_mem(conn, "ttl90_b", age_days=110.0)
+    # --- TTL 120d 删除候选（人终审前不物理删）---
+    ids["mem"]["ttl120"] = _insert_mem(conn, "ttl120", age_days=150.0)
+    # --- S6 判据 b 宿主（status=deleted）---
+    ids["mem"]["deleted_host"] = _insert_mem(conn, "deleted_host", age_days=1.0,
+                                              status="deleted")
+    # --- S6 判据 c 保持组宿主 ---
+    ids["mem"]["keep_host"] = _insert_mem(conn, "keep_host", age_days=0.01)
+
+    # --- S5 老化/超次 → 标 expired（pending 永不删）---
+    ids["outbox"]["p_age"] = _insert_outbox(conn, "p_age", status="pending", age_days=40.0)
+    ids["outbox"]["p_attempts"] = _insert_outbox(conn, "p_attempts", status="pending",
+                                                  age_days=0.1, attempts=12)
+    # --- S5 清理 → 物理 DELETE（done/expired + created_at<7d）---
+    ids["outbox"]["p_done_old"] = _insert_outbox(conn, "p_done_old", status="done",
+                                                  age_days=10.0)
+    ids["outbox"]["p_expired_old"] = _insert_outbox(conn, "p_expired_old",
+                                                     status="expired", age_days=10.0)
+    # --- S5 保护组（不该被动）---
+    ids["outbox"]["p_pending_fresh"] = _insert_outbox(conn, "p_pending_fresh",
+                                                       status="pending", age_days=0.01)
+    ids["outbox"]["p_done_fresh"] = _insert_outbox(conn, "p_done_fresh",
+                                                    status="done", age_days=0.01)
+    # --- S5 容量淘汰（cap）组：单独用 max_pending 小配置真实触发 ---
+    for i in range(3):
+        ids["outbox"][f"p_cap_{i}"] = _insert_outbox(
+            conn, f"p_cap_{i}", status="pending", age_days=0.02 + i * 0.001)
+
+    # --- S6 三条孤儿判据 ---
+    ids["prov"]["orphan_a"] = _insert_prov(conn, "orphan_a", mem_id=9_999_001,
+                                           sync_status="stored")           # 判据 a 无此 mem
+    ids["prov"]["orphan_b"] = _insert_prov(conn, "orphan_b",
+                                           mem_id=ids["mem"]["deleted_host"],
+                                           sync_status="stored")           # 判据 b deleted
+    ids["prov"]["orphan_c"] = _insert_prov(conn, "orphan_c",
+                                           mem_id=ids["mem"]["keep_host"],
+                                           sync_status="deferred",
+                                           age_days=100.0)                 # 判据 c 长期悬挂
+    # --- S6 保持组（不该被标）---
+    ids["prov"]["keep"] = _insert_prov(conn, "keep", mem_id=ids["mem"]["keep_host"],
+                                       sync_status="stored")
+
+    conn.commit()
+    ids["seeded_at"] = now
+    return ids
+
+
+def baseline_snapshot(conn) -> dict:
+    """记录现有业务数据快照（排除 LANDING_PROBE），用于落地后零改写核对。"""
+    mem = conn.execute(
+        "SELECT COUNT(*), SUM(status='active'), COUNT(DISTINCT importance) "
+        "FROM memories WHERE content NOT LIKE ?", (MARK + "%",)).fetchone()
+    rows = conn.execute(
+        "SELECT id,content,status,importance,last_access,access_count FROM memories "
+        "WHERE content NOT LIKE ? ORDER BY id", (MARK + "%",)).fetchall()
+    mem_fp = _hash("|".join(str(x) for r in rows for x in r))
+    prov = conn.execute(
+        "SELECT COUNT(*), GROUP_CONCAT(sync_status||':'||id) FROM ingest_provenance "
+        "WHERE source<>?", (SRC,)).fetchone()
+    prov_states = conn.execute(
+        "SELECT id,sync_status FROM ingest_provenance WHERE source<>? ORDER BY id",
+        (SRC,)).fetchall()
+    prov_fp = _hash("|".join(f"{r[0]}:{r[1]}" for r in prov_states))
+    done = conn.execute(
+        "SELECT COUNT(*) FROM outbox WHERE layer<>? AND status='done'",
+        (LAYER,)).fetchone()[0]
+    return {"mem": tuple(mem), "mem_fp": mem_fp, "prov_cnt": prov[0],
+            "prov_fp": prov_fp, "done_cnt": done,
+            "mem_rows": len(rows), "prov_rows": len(prov_states)}
+
+
+def main() -> int:
+    from orchestrator.config import Config
+    from orchestrator.brain import NeuroBrain
+    from orchestrator.hardening import (hardening_store as hstore,
+                                        stale_scan, provenance_gc, outbox_guard,
+                                        ttl_selfheal)
+    from orchestrator import lifecycle, scheduler, library_bridge
+    from orchestrator.library_bridge import LocalFSBackend
+    from orchestrator.hardening import hardening_daemon as hd
+    from orchestrator.hardening.hardening_config import load_config
+
+    if "--rollback" in sys.argv:
+        c = sqlite3.connect(MAIN_DB)
+        c.row_factory = sqlite3.Row
+        _cleanup(c)
+        c.close()
+        STATE_JSON.unlink(missing_ok=True)
+        print("ROLLBACK OK — LANDING_PROBE 造数已精确删除；业务数据未动。")
+        return 0
+
+    # 摘要上传落到备份目录内专用 root，可核对、可回滚、不污染真实项目库
+    bdir = Path(BACKUP_PTR.read_text(encoding="utf-8").strip())
+    lib_root = bdir / "library_root"
+    lib_root.mkdir(parents=True, exist_ok=True)
+    library_bridge.set_backend(LocalFSBackend(root=str(lib_root)))
+
+    brain = NeuroBrain(cfg=Config(db_path=str(MAIN_DB), enable_hindsight=False,
+                                  enable_lore=False, enable_mos=False))
+    conn = brain.store.conn
+    try:
+        hstore.create_tables(conn)
+        lifecycle.store_kb.create_tables(conn)
+
+        # ---- 真·从0：先清历史探针痕迹与上传产物，再取基线 ----
+        _cleanup(conn)
+        for _f in lib_root.rglob("*.node.json"):
+            _f.unlink()
+
+        # ---- 保险全关（前置）----
+        cfg = load_config()
+        check("保险全关：2 个 dry_run + require_apply_flag 全部 false",
+              (not cfg.stale_scan.dry_run) and (not cfg.provenance_gc.dry_run)
+              and (not cfg.container.require_apply_flag),
+              f"stale={cfg.stale_scan.dry_run} prov={cfg.provenance_gc.dry_run} "
+              f"apply_flag={cfg.container.require_apply_flag}")
+        check("10 个 enabled + adaptive 仍全部 true（功能全开）",
+              cfg.enabled and all(getattr(cfg, s).enabled for s in (
+                  "snapshot", "ttl_selfheal", "fingerprint_index", "outbox_guard",
+                  "provenance_gc", "feedback", "stale_scan", "review_queue",
+                  "judge_audit", "ingest_split")) and cfg.dedup.adaptive_enabled)
+
+        before = baseline_snapshot(conn)
+        check("基线快照：182 条业务记忆 / 258 条 provenance / 182 条 done",
+              before["mem"] == (182, 182, 1) and before["prov_cnt"] == 258
+              and before["done_cnt"] == 182,
+              {"mem": before["mem"], "prov": before["prov_cnt"],
+               "done": before["done_cnt"]})
+
+        # 现有数据不应命中孤儿/陈旧/TTL 判据（避免误伤业务）
+        pre_orphan = provenance_gc.find_orphans(
+            conn, cfg=provenance_gc.ProvenanceGcConfig(dry_run_default=False))
+        # 造数前不应有任何命中（现有 258 行全部干净）；造数后再核对不误伤业务
+        check("造数前 provenance 孤儿判据零命中（业务数据干净）",
+              len(pre_orphan) == 0, f"pre_orphans={len(pre_orphan)}")
+
+        # ---- 从0 造数（开头已清理，此处直接 seed）----
+        ids = seed(conn)
+        STATE_JSON.write_text(json.dumps(ids, ensure_ascii=False, indent=2),
+                              encoding="utf-8")
+        n_mem = conn.execute("SELECT COUNT(*) FROM memories WHERE content LIKE ?",
+                             (MARK + "%",)).fetchone()[0]
+        n_out = conn.execute("SELECT COUNT(*) FROM outbox WHERE layer=?",
+                             (LAYER,)).fetchone()[0]
+        n_prov = conn.execute("SELECT COUNT(*) FROM ingest_provenance WHERE source=?",
+                              (SRC,)).fetchone()[0]
+        check("补齐边界内容：8 memories / 9 outbox / 4 provenance",
+              n_mem == 8 and n_out == 9 and n_prov == 4,
+              f"mem={n_mem} outbox={n_out} prov={n_prov}")
+
+        # ================= A2 陈旧扫描：真实写 stale_candidate =================
+        r_a2 = stale_scan.scan_once(
+            conn, cfg=stale_scan.StaleScanConfig(dry_run_default=False),
+            dry_run=False)
+        a2_rows = conn.execute(
+            "SELECT c.mem_id,c.reason,m.content FROM stale_candidate c "
+            "JOIN memories m ON m.id=c.mem_id WHERE m.content LIKE ?",
+            (MARK + "%",)).fetchall()
+        a2_age_hits = [r for r in a2_rows if r[1] == "age_low_access"]
+        check("A2 真实落地：dry_run=False 且写 stale_candidate",
+              r_a2["dry_run"] is False and r_a2["written"] >= 2
+              and len(a2_age_hits) >= 2,
+              {"dry_run": r_a2["dry_run"], "detected": r_a2["detected"],
+               "written": r_a2["written"], "age_hits": len(a2_age_hits)})
+        statuses = {r[0]: r[1] for r in conn.execute(
+            "SELECT id,status FROM memories WHERE content LIKE ?", (MARK + "%",))}
+        check("A2 契约：绝不改 memories 状态（探测行仍 active）",
+              all(statuses[ids["mem"][k]] == "active" for k in (
+                  "a2_age_1", "a2_age_2", "ttl90_a", "ttl90_b", "ttl120")),
+              {k: statuses[ids["mem"][k]] for k in (
+                  "a2_age_1", "a2_age_2", "ttl90_a", "ttl120")})
+        r_a2b = stale_scan.scan_once(
+            conn, cfg=stale_scan.StaleScanConfig(dry_run_default=False),
+            dry_run=False)
+        check("A2 契约：同 mem_id+reason 去重（二次 written=0）",
+              r_a2b["written"] == 0, f"second_written={r_a2b['written']}")
+
+        # ================= S6 provenance GC：真实标 orphaned =================
+        r_s6 = provenance_gc.sweep(
+            conn, cfg=provenance_gc.ProvenanceGcConfig(dry_run_default=False),
+            dry_run=False)
+        marked_ids = [r[0] for r in conn.execute(
+            "SELECT id FROM ingest_provenance WHERE source=? AND sync_status='orphaned'",
+            (SRC,)).fetchall()]
+        keep_state = conn.execute(
+            "SELECT sync_status FROM ingest_provenance WHERE id=?",
+            (ids["prov"]["keep"],)).fetchone()[0]
+        gc_log = conn.execute(
+            "SELECT COUNT(*) FROM provenance_gc_log WHERE prov_id IN (%s)" %
+            ",".join("?" for _ in marked_ids), marked_ids).fetchone()[0] if marked_ids else 0
+        prov_alive = conn.execute(
+            "SELECT COUNT(*) FROM ingest_provenance WHERE source=?", (SRC,)).fetchone()[0]
+        check("S6 真实落地：dry_run=False 且标 orphaned + 写 gc_log",
+              r_s6["dry_run"] is False and r_s6["marked"] == 3
+              and len(marked_ids) == 3 and gc_log == 3,
+              {"dry_run": r_s6["dry_run"], "found": r_s6["found"],
+               "marked": r_s6["marked"], "orphaned_rows": len(marked_ids),
+               "gc_log": gc_log})
+        check("S6 契约：只标不删（4 行物理全在）+ 保持组不被误标",
+              prov_alive == 4 and keep_state == "stored",
+              f"alive={prov_alive} keep={keep_state}")
+        r_s6b = provenance_gc.sweep(
+            conn, cfg=provenance_gc.ProvenanceGcConfig(dry_run_default=False),
+            dry_run=False)
+        check("S6 契约：幂等（二次 marked=0）", r_s6b["marked"] == 0,
+              f"second_marked={r_s6b['marked']}")
+        biz_marked = conn.execute(
+            "SELECT COUNT(*) FROM ingest_provenance WHERE source<>? "
+            "AND sync_status='orphaned'", (SRC,)).fetchone()[0]
+        check("S6 契约：258 条业务 provenance 零误标", biz_marked == 0,
+              f"business_orphaned={biz_marked}")
+
+        # ================= S5 outbox guard：真实老化 + 清理 =================
+        r_s5 = outbox_guard.enforce(
+            conn, cfg=outbox_guard.OutboxGuardConfig(), dry_run=False)
+        ob = {t: conn.execute("SELECT status FROM outbox WHERE id=?", (i,)).fetchone()
+              for t, i in ids["outbox"].items()}
+        st = {t: (v[0] if v else "DELETED") for t, v in ob.items()}
+        check("S5 真实落地：dry_run=False 且标 expired + 物理清理",
+              "dry_run" not in r_s5 and r_s5["expired_by_age"] >= 1
+              and r_s5["pruned"] >= 2,
+              {"expired_by_age": r_s5["expired_by_age"],
+               "expired_by_cap": r_s5["expired_by_cap"], "pruned": r_s5["pruned"]})
+        # 设计真实行为：老化(>30d)标 expired 后同批又命中清理阈值(retain 7d)被删；
+        # 超次(>=12)但新鲜(<7d)标 expired 后保留行；两者都不是"删 pending"。
+        check("S5 契约：老化超期行标 expired 后按设计同批清理，超次新鲜行保留 expired",
+              st["p_age"] == "DELETED" and st["p_attempts"] == "expired"
+              and r_s5["expired_by_age"] >= 2,
+              {"p_age(40d→expired→prune)": st["p_age"],
+               "p_attempts(12次/0.1d→expired)": st["p_attempts"],
+               "expired_by_age": r_s5["expired_by_age"]})
+        check("S5 契约：过期 done/expired → 物理 DELETE",
+              st["p_done_old"] == "DELETED" and st["p_expired_old"] == "DELETED",
+              {"p_done_old": st["p_done_old"], "p_expired_old": st["p_expired_old"]})
+        check("S5 契约：新鲜 pending / done 保留",
+              st["p_pending_fresh"] == "pending" and st["p_done_fresh"] == "done",
+              {"p_pending_fresh": st["p_pending_fresh"], "p_done_fresh": st["p_done_fresh"]})
+        # 容量淘汰分支：小 max_pending 真实触发，核对"标 expired 而非删除"
+        r_cap = outbox_guard.enforce(
+            conn, cfg=outbox_guard.OutboxGuardConfig(max_pending=1), dry_run=False)
+        cap_expired = [r[0] for r in conn.execute(
+            "SELECT status FROM outbox WHERE layer=? AND status='expired'",
+            (LAYER,)).fetchall()]
+        check("S5 契约：容量淘汰只标 expired（cap 真实触发）",
+              r_cap["expired_by_cap"] >= 1 and len(cap_expired) >= 1,
+              {"expired_by_cap": r_cap["expired_by_cap"],
+               "expired_rows": len(cap_expired)})
+
+        # ================= TTL 生命周期：真实压缩 + 删除候选 =================
+        r_ttl = lifecycle.review_once(brain, conn=conn)
+        ttl90_a = conn.execute("SELECT status FROM memories WHERE id=?",
+                               (ids["mem"]["ttl90_a"],)).fetchone()[0]
+        ttl90_b = conn.execute("SELECT status FROM memories WHERE id=?",
+                               (ids["mem"]["ttl90_b"],)).fetchone()[0]
+        tomb_c = conn.execute(
+            "SELECT COUNT(*) FROM tombstone WHERE action='compress' AND mem_id IN (?,?)",
+            (ids["mem"]["ttl90_a"], ids["mem"]["ttl90_b"])).fetchone()[0]
+        rev_c = conn.execute(
+            "SELECT COUNT(*) FROM lifecycle_review WHERE verdict='COMPRESS' "
+            "AND mem_id IN (?,?,?)",
+            (ids["mem"]["ttl90_a"], ids["mem"]["ttl90_b"],
+             ids["mem"]["ttl120"])).fetchone()[0]
+        check("TTL 90d 契约：active 老记忆真实压缩 status=compressed",
+              ttl90_a == "compressed" and ttl90_b == "compressed"
+              and len(r_ttl["compressed"]) >= 3,
+              {"compressed": len(r_ttl["compressed"]),
+               "ttl90_a": ttl90_a, "ttl90_b": ttl90_b})
+        check("TTL 90d 契约：写 tombstone(compress) + lifecycle_review(COMPRESS)",
+              tomb_c >= 2 and rev_c >= 3,
+              f"tombstone_compress={tomb_c} review_compress={rev_c}")
+        latest120 = conn.execute(
+            "SELECT state,verdict FROM lifecycle_review WHERE mem_id=? "
+            "ORDER BY id DESC LIMIT 1", (ids["mem"]["ttl120"],)).fetchone()
+        status120 = conn.execute("SELECT status FROM memories WHERE id=?",
+                                 (ids["mem"]["ttl120"],)).fetchone()[0]
+        check("TTL 120d 契约：只进 delete_candidate（不物理删 / 不标 deleted）",
+              latest120 is not None and latest120[0] == "delete_candidate"
+              and latest120[1] == "PENDING_HUMAN" and status120 != "deleted",
+              {"latest": tuple(latest120) if latest120 else None,
+               "status": status120, "delete_candidates": len(r_ttl["delete_candidates"])})
+        # 人终审 DELETE 真实落地（设计内高危动作，仅对造数行）
+        dres = lifecycle.confirm_review(ids["mem"]["ttl120"], approve=True,
+                                        reviewer="LANDING_PROBE", conn=conn)
+        status120b = conn.execute("SELECT status FROM memories WHERE id=?",
+                                  (ids["mem"]["ttl120"],)).fetchone()[0]
+        content120 = conn.execute("SELECT content FROM memories WHERE id=?",
+                                  (ids["mem"]["ttl120"],)).fetchone()[0]
+        tomb_d = conn.execute(
+            "SELECT COUNT(*) FROM tombstone WHERE action='delete' AND mem_id=?",
+            (ids["mem"]["ttl120"],)).fetchone()[0]
+        check("TTL 人终审 DELETE：status=deleted + tombstone(delete) + 正文不擦除",
+              dres.get("ok") is True and status120b == "deleted" and tomb_d >= 1
+              and content120.startswith(MARK),
+              {"ok": dres.get("ok"), "status": status120b,
+               "tombstone_delete": tomb_d, "erase_text": dres.get("erase_text")})
+
+        # ================= S2 TTL 水位：真实推进 =================
+        ttl_selfheal.mark_done(conn, now_fn=lambda: time.time())
+        wm = ttl_selfheal.status(conn)["watermark"]
+        check("S2 契约：TTL 水位真实推进（op_state 可观测）",
+              wm is not None and wm > 0, f"watermark={wm}")
+
+        # ================= 主链路：scheduler.tick 真实跑 =================
+        tick = scheduler.tick(brain)
+        terr = {k: v for k, v in tick.items() if k.endswith("_error")}
+        check("scheduler.tick 主链路真实执行且无异常",
+              not terr and all(k in tick for k in (
+                  "maintain", "review", "stale_scan", "ttl_selfheal",
+                  "outbox_guard", "provenance_gc", "outbox")),
+              terr or sorted(tick))
+        check("scheduler.tick 六段全部非 skipped（真实落地生效）",
+              all(isinstance(tick.get(k), dict) and "skipped" not in tick[k]
+                  for k in ("stale_scan", "ttl_selfheal", "outbox_guard",
+                            "provenance_gc")),
+              {k: {kk: vv for kk, vv in tick[k].items()
+                   if kk in ("dry_run", "applied", "ran", "reason", "found",
+                             "marked", "expired_by_age", "pruned", "detected",
+                             "written", "compressed") if not isinstance(vv, list)}
+               for k in ("stale_scan", "ttl_selfheal", "outbox_guard",
+                         "provenance_gc")})
+        check("scheduler.tick 保险确已关：S5 无 dry_run 标记，S6/A2 dry_run=False",
+              "dry_run" not in tick["outbox_guard"]
+              and tick["provenance_gc"].get("dry_run") is False
+              and tick["stale_scan"].get("dry_run") is False,
+              {"s5": tick["outbox_guard"], "s6_dry": tick["provenance_gc"].get("dry_run"),
+               "a2_dry": tick["stale_scan"].get("dry_run")})
+
+        # ================= 守护循环：--apply 真实跑 =================
+        drep = hd.run_once(conn, apply_changes=True)
+        check("hardening_daemon --apply：effective_apply=True 且四段真实执行",
+              drep["apply_guard"]["effective_apply"] is True
+              and all(isinstance(drep.get(k), dict) and "error" not in drep[k]
+                      and "skipped" not in drep[k]
+                      for k in ("ttl", "outbox", "provenance", "stale")),
+              {"guard": drep["apply_guard"],
+               "keys": {k: (list(drep[k].keys()) if isinstance(drep.get(k), dict) else None)
+                        for k in ("ttl", "outbox", "provenance", "stale")}})
+        check("daemon --apply：outbox 段非只读预演（applied 非 False）",
+              drep["outbox"].get("applied") is not False,
+              {k: drep["outbox"].get(k) for k in
+               ("expired_by_age", "expired_by_cap", "pruned", "pending", "applied")})
+
+        # ================= 基线保护：业务数据零改写 =================
+        after = baseline_snapshot(conn)
+        check("基线保护：182 条业务记忆内容/状态/权重逐字段零改写",
+              after["mem"] == before["mem"] and after["mem_fp"] == before["mem_fp"],
+              {"before": before["mem"], "after": after["mem"],
+               "fp_same": after["mem_fp"] == before["mem_fp"]})
+        check("基线保护：258 条 provenance 状态零改写",
+              after["prov_cnt"] == before["prov_cnt"]
+              and after["prov_fp"] == before["prov_fp"],
+              f"prov_fp_same={after['prov_fp'] == before['prov_fp']}")
+        check("基线保护：182 条业务 done outbox 未被误删",
+              after["done_cnt"] == before["done_cnt"],
+              f"done {before['done_cnt']} -> {after['done_cnt']}")
+
+        # ================= 全局快照 =================
+        snap = {}
+        for t in ("stale_candidate", "provenance_gc_log", "lifecycle_review",
+                  "tombstone", "judge_audit_log", "cortex_event_log",
+                  "mem_feedback", "review_queue_archive"):
+            snap[t] = conn.execute("SELECT COUNT(*) FROM " + t).fetchone()[0]
+        guard_open = conn.execute(
+            "SELECT COUNT(*) FROM guard_incident WHERE state='open'").fetchone()[0]
+        check("治理日志表真实有数据（不再是全 0 空壳）",
+              snap["stale_candidate"] >= 2 and snap["provenance_gc_log"] >= 3
+              and snap["lifecycle_review"] >= 3 and snap["tombstone"] >= 3,
+              snap)
+        check("guard health：open incident = 0", guard_open == 0,
+              f"open={guard_open}")
+
+        # 摘要上传真实落盘核对
+        node_files = list(lib_root.rglob("*.node.json"))
+        check("TTL 压缩摘要真实上传项目库（LocalFSBackend 落 .node.json）",
+              len(node_files) >= 3, f"node_files={len(node_files)} root={lib_root}")
+
+        # 探针清单持久化（精确回滚用）
+        ids["baseline"] = {"mem": list(before["mem"]), "mem_fp": before["mem_fp"],
+                           "prov_cnt": before["prov_cnt"], "done_cnt": before["done_cnt"]}
+        ids["snapshot"] = snap
+        ids["library_root"] = str(lib_root)
+        STATE_JSON.write_text(json.dumps(ids, ensure_ascii=False, indent=2),
+                              encoding="utf-8")
+    finally:
+        brain.store.close()
+
+    ok = all(c["ok"] for c in CHECKS)
+    print("\n" + json.dumps({"checks": len(CHECKS),
+                             "failed": [c["name"] for c in CHECKS if not c["ok"]]},
+                            ensure_ascii=False))
+    print("RESULT", "PASS" if ok else "FAIL")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

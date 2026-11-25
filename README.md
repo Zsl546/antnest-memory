@@ -1,0 +1,104 @@
+# Neuro-Brain 本地记忆系统
+
+本仓库是 ZSL 本地 Codex 长期记忆系统的**源代码、文档、验证资产和 Windows 一键安装器**快照。版本：`1.0.0`。
+
+它不是个人记忆数据的备份：业务数据库、黑曜石投影、日志、缓存、备份和密钥不进入仓库。
+
+## 一键安装
+
+Windows 10/11 x64：
+
+1. 从 GitHub Release 下载 `neuro-brain-memory-system-v1.0.0.zip`，或下载仓库 ZIP。
+2. 解压到普通目录，不要直接在 ZIP 内运行。
+3. 双击 `Install-NeuroBrain.cmd`。
+4. 同意 UAC；安装器会创建隔离环境、安装锁定依赖、准备 Neo4j/Qdrant、注册常驻服务并合并 Codex MCP 配置。
+5. 重启 Codex，确认可见 11 个 `neuro_*` 工具。
+
+默认安装目录：
+
+`%LOCALAPPDATA%\NeuroBrain`
+
+安装器不会覆盖已经存在的 `data`、`obsidian-vault`、`.venv`、`.venvs` 或运行日志；升级时数据保留。
+
+## 安装器能力
+
+- Python 3.11：优先复用，缺失时尝试通过 `winget` 安装。
+- Java 21：优先复用，缺失时尝试通过 `winget` 安装。
+- Neo4j 5.26.34：复用已有 `C:\neo4j` 或安装目录内版本；也可通过 `-Neo4jZipPath` 离线提供。
+- Qdrant 1.20.2：复用已有 `C:\qdrant` 或下载官方 Windows ZIP，并校验 SHA-256。
+- Hindsight、lore、MemoryOS、orchestrator：五个隔离虚拟环境，按当前已验证环境生成锁定依赖。
+- MiniLM 量化 ONNX：从 Hugging Face 镜像下载并预置。
+- 计划任务：`NeuroBrainWatchdog`，登录触发并每 5 分钟巡检。
+- Codex MCP：安全合并 `%USERPROFILE%\.codex\config.toml`，已有配置先备份。
+- 网络边界：新安装默认让 Neo4j、Qdrant、Hindsight、lore、MemOS 只监听 `127.0.0.1`。
+
+## 先验证，后安装
+
+```powershell
+pwsh -File .\installer\scripts\Install-NeuroBrain.ps1 -ValidateOnly
+```
+
+只读校验不会安装软件、下载依赖、写 Codex 配置或注册计划任务。
+
+## 自定义安装
+
+```powershell
+pwsh -File .\installer\scripts\Install-NeuroBrain.ps1 `
+  -InstallRoot 'D:\NeuroBrain' `
+  -Neo4jHome 'C:\neo4j' `
+  -QdrantExe 'C:\qdrant\qdrant.exe'
+```
+
+常用参数：
+
+| 参数 | 作用 |
+|---|---|
+| `-InstallRoot` | 安装目录 |
+| `-Neo4jHome` | 复用已有 Neo4j |
+| `-QdrantExe` | 复用已有 Qdrant |
+| `-Neo4jZipPath` | 使用离线 Neo4j ZIP |
+| `-QdrantZipPath` | 使用离线 Qdrant ZIP |
+| `-PipIndexUrl` | PyPI 或镜像地址 |
+| `-SkipServiceRegistration` | 不注册计划任务 |
+| `-SkipCodexConfig` | 不修改 Codex 配置 |
+| `-ValidateOnly` | 只读验证安装包 |
+
+## 目录
+
+```text
+app/            记忆编排器、配置、部署脚本、演示与测试资产
+service/        常驻服务、MCP 桥接、验证和恢复脚本
+installer/      Windows 一键安装与卸载逻辑
+locks/          从本机已验证虚拟环境导出的依赖锁
+docs/           架构、设计、测试、运维和历史资料
+snapshots/      版本快照说明与 SHA-256 清单
+scripts/        测试、构建、快照清单生成脚本
+.github/        CI 与自动发布工作流
+```
+
+## 安全与隐私
+
+- 不提交真实记忆数据库或黑曜石投影。
+- 不提交 `.venv/.venvs`、模型二进制、日志、PID、备份和临时验证输出。
+- 不提交真实 API Key、Neo4j 密码或 OAuth 凭证。
+- 安装时生成随机本地密钥。
+- 新安装默认仅允许本机回环访问内部服务。
+- 当前 Codex 模型推理仍是外部模型调用；本地存储不等于端到端离线。
+
+详见 `SECURITY.md` 与 `docs/operations/`。
+
+## 更新与卸载
+
+更新时重新下载新版本并运行安装器；已有业务数据会保留。安装前建议按 `docs/operations/BACKUP_RESTORE.md` 备份。
+
+卸载：
+
+```powershell
+.\Uninstall-NeuroBrain.cmd
+```
+
+默认只移除计划任务并停止服务，保留数据。彻底删除需要显式使用 `-PurgeInstallRoot`。
+
+## 上游依赖
+
+系统依赖 Hindsight、lore、MemoryOS、Neo4j、Qdrant、MCP、Hugging Face 模型及其他 Python 包。各依赖适用其自身许可证；本仓库不重新授权第三方代码或二进制。

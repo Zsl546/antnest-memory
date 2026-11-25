@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZSL 本地 Codex 记忆系统 · 全量落地结构分层图</title>
+<style>
+  :root{color-scheme:light}
+  *{box-sizing:border-box}
+  body{margin:0;background:#f2f2ee;font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:#26261F}
+  .wrap{max-width:760px;margin:0 auto;padding:20px 14px 48px}
+  .bar{font-size:15px;font-weight:500;margin:0 0 12px}
+  .card{background:#fff;border:1px solid #e3e2dc;border-radius:14px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .card svg{display:block;width:100%;height:auto}
+  .foot{margin-top:14px;font-size:12px;color:#6E6E68;line-height:1.85}
+  .foot b{color:#26261F;font-weight:500}
+  code{background:#eaeae4;border-radius:4px;padding:1px 5px;font-size:11.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">ZSL 本地 Codex 记忆系统 · 全量落地结构分层图</div>
+  <div class="card">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 1120" width="100%" role="img" font-family="system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif">
+<title>本地记忆系统全量落地结构分层图</title>
+<desc>六层结构：L0 接入层、L1 服务与编排层、L2 环境脑与项目脑层、L3 加固与守护层、L4 引擎层、L5 存储层。绿色表示已落地已通电，橙色表示方案态未实施。</desc>
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+<path d="M0 0 L10 5 L0 10 z" fill="#BFBEB6"/>
+</marker>
+</defs>
+<rect x="12" y="12" width="656" height="1096" rx="14" fill="#FAF9F7" stroke="#E3E2DC" stroke-width="1.2"/>
+<text x="36" y="40" font-size="16" font-weight="500" fill="#26261F">全量落地结构分层图 · 当前运行状态</text>
+<text x="36" y="60" font-size="10.5" fill="#6E6E68">依据源码与本机实测 · 2026-11-25 · 六层全部已通电 · 四个功能脑为方案态未实施</text>
+<rect x="36" y="76" width="10" height="10" rx="2" fill="#E9F5EF" stroke="#7FC8A9"/>
+<text x="52" y="85" font-size="10" fill="#6E6E68" dominant-baseline="middle">已落盘 · 已通电</text>
+<rect x="176" y="76" width="10" height="10" rx="2" fill="#FFF4E5" stroke="#EFC08A"/>
+<text x="192" y="85" font-size="10" fill="#6E6E68" dominant-baseline="middle">方案态 · 未实施</text>
+<rect x="316" y="76" width="10" height="10" rx="2" fill="#FFFFFF" stroke="#BFBEB6" stroke-dasharray="3 2"/>
+<text x="332" y="85" font-size="10" fill="#6E6E68" dominant-baseline="middle">只读旁路</text>
+<line x1="36" y1="98" x2="644" y2="98" stroke="#E3E2DC"/>
+
+<rect x="120" y="110" width="440" height="62" rx="8" fill="#E9F5EF" stroke="#7FC8A9" stroke-width="1.2"/>
+<text x="340" y="130" font-size="12" font-weight="500" fill="#1D9E75" text-anchor="middle" dominant-baseline="middle">L0 接入层 · Codex（本地编码助手）</text>
+<text x="340" y="148" font-size="9.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">MCP（模型上下文协议）11 工具 = 基础 7 + 守护 4 · AGENTS.md（智能体指令）先查后答</text>
+<text x="340" y="163" font-size="9" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">codex_bridge.py（协议启动器）：自检端口 → 唤醒守护 → 进程内启动服务</text>
+<path d="M340 172 L340 194" fill="none" stroke="#BFBEB6" stroke-width="1.2" marker-end="url(#ar)"/>
+<text x="350" y="184" font-size="9" fill="#6E6E68" dominant-baseline="middle">① 任务 → 先查后答</text>
+
+<rect x="36" y="200" width="608" height="152" rx="10" fill="#E9F5EF" stroke="#7FC8A9" stroke-width="1.2"/>
+<text x="52" y="221" font-size="12" font-weight="500" fill="#1D9E75">L1 服务与编排层 · 常驻服务 + 总大脑 Cortex（总大脑编排器）</text>
+<rect x="46" y="232" width="288" height="52" rx="6" fill="#FFFFFF" stroke="#A8D6C0"/>
+<text x="58" y="248" font-size="9.5" font-weight="500" fill="#1D9E75" dominant-baseline="middle">watchdog.ps1（看门狗）· 5 分钟巡检 · 单实例锁</text>
+<text x="58" y="263" font-size="9" fill="#4A7A66" dominant-baseline="middle">NeuroBrainWatchdog（守护计划任务）· 登录触发 + 补触发</text>
+<text x="58" y="277" font-size="9" fill="#4A7A66" dominant-baseline="middle">端口缺失 → check.now 唤醒标记 → 拉起异常服务</text>
+<rect x="346" y="232" width="288" height="52" rx="6" fill="#FFFFFF" stroke="#A8D6C0"/>
+<text x="358" y="248" font-size="9.5" font-weight="500" fill="#1D9E75" dominant-baseline="middle">Cortex（总大脑）双循环 · brain.py（大脑门面）</text>
+<text x="358" y="263" font-size="9" fill="#4A7A66" dominant-baseline="middle">循环 A：广播 → 呈递 → 验签 → RRF（倒数排名融合）</text>
+<text x="358" y="277" font-size="9" fill="#4A7A66" dominant-baseline="middle">循环 B：判定 → 人审 → COMMIT（提交落库）</text>
+<rect x="46" y="292" width="288" height="50" rx="6" fill="#FFFFFF" stroke="#A8D6C0"/>
+<text x="58" y="308" font-size="9.5" font-weight="500" fill="#1D9E75" dominant-baseline="middle">hub_runtime.py（运行时桥接）· 主链路已通电</text>
+<text x="58" y="323" font-size="9" fill="#4A7A66" dominant-baseline="middle">merge_cortex（融合总大脑）：只注入 exclusive（独占）内容</text>
+<text x="58" y="336" font-size="9" fill="#4A7A66" dominant-baseline="middle">rerank_at_exit（出口重排）：接真实 feedback（反馈）表</text>
+<rect x="346" y="292" width="288" height="50" rx="6" fill="#FFFFFF" stroke="#A8D6C0"/>
+<text x="358" y="308" font-size="9.5" font-weight="500" fill="#1D9E75" dominant-baseline="middle">output_bridge.py（输出桥接）· project_cortex.py（项目感知总大脑）</text>
+<text x="358" y="323" font-size="9" fill="#4A7A66" dominant-baseline="middle">任务结束 → 项目库 + 主库 + 笔记 三向同步</text>
+<text x="358" y="336" font-size="9" fill="#4A7A66" dominant-baseline="middle">异常升级 NEED_HUMAN（需人工终审）</text>
+<path d="M232 352 L232 376" fill="none" stroke="#BFBEB6" stroke-width="1.2" marker-end="url(#ar)"/>
+<path d="M476 352 L476 376" fill="none" stroke="#BFBEB6" stroke-width="1.2" marker-end="url(#ar)"/>
+<text x="242" y="366" font-size="9" fill="#6E6E68" dominant-baseline="middle">② 召回呈递</text>
+<text x="486" y="366" font-size="9" fill="#6E6E68" dominant-baseline="middle">③ 回写审核</text>
+
+<rect x="36" y="382" width="386" height="224" rx="10" fill="#FFFFFF" stroke="#7FC8A9" stroke-width="1.2"/>
+<text x="52" y="403" font-size="12" font-weight="500" fill="#26261F">L2 环境脑层 · 五个环境脑（全部有数据）</text>
+<rect x="46" y="414" width="366" height="26" rx="5" fill="#E9F5EF" stroke="#A8D6C0"/>
+<text x="58" y="427" font-size="9" fill="#1D9E75" dominant-baseline="middle">chat（聊天脑）45 条 · 事实 / 偏好 / 反馈 / 时间 / 摘要</text>
+<rect x="46" y="444" width="366" height="26" rx="5" fill="#E9F5EF" stroke="#A8D6C0"/>
+<text x="58" y="457" font-size="9" fill="#1D9E75" dominant-baseline="middle">decision（决策脑）39 条 · 决策 / 实体 / 事实 / 摘要</text>
+<rect x="46" y="474" width="366" height="26" rx="5" fill="#E9F5EF" stroke="#A8D6C0"/>
+<text x="58" y="487" font-size="9" fill="#1D9E75" dominant-baseline="middle">exec（执行脑）45 条 · 技能 / 事实 / 反馈 / 实体</text>
+<rect x="46" y="504" width="366" height="26" rx="5" fill="#E9F5EF" stroke="#A8D6C0"/>
+<text x="58" y="517" font-size="9" fill="#1D9E75" dominant-baseline="middle">collect（收集脑）53 条 · 事实 / 实体 / 时间 / 参考 / 摘要</text>
+<rect x="46" y="534" width="366" height="26" rx="5" fill="#E9F5EF" stroke="#A8D6C0"/>
+<text x="58" y="547" font-size="9" fill="#1D9E75" dominant-baseline="middle">global（全局脑）182 条 · 只读广播源 · 不进 fan-out（并行扇出）</text>
+<text x="52" y="578" font-size="9" fill="#6E6E68" dominant-baseline="middle">每库 11 表 · integrity（完整性）ok · 投影带 source_mem_id（来源记忆编号）</text>
+<text x="52" y="594" font-size="9" fill="#6E6E68" dominant-baseline="middle">一个事实只写一处：主库 182 条是唯一权威源，环境库不复制事实</text>
+
+<rect x="436" y="382" width="208" height="224" rx="10" fill="#FFFFFF" stroke="#EFC08A" stroke-width="1.2"/>
+<text x="452" y="403" font-size="12" font-weight="500" fill="#B4762B">L2 项目脑 · kb:{slug}（项目短标识）</text>
+<rect x="446" y="414" width="188" height="40" rx="6" fill="#E9F5EF" stroke="#A8D6C0"/>
+<text x="456" y="429" font-size="9.5" fill="#1D9E75" dominant-baseline="middle">纯 .node.json（项目节点文件）</text>
+<text x="456" y="443" font-size="9" fill="#4A7A66" dominant-baseline="middle">582 个节点 · 不计入 9 脑</text>
+<rect x="446" y="462" width="188" height="40" rx="6" fill="#FFF4E5" stroke="#EFC08A" stroke-dasharray="4 3"/>
+<text x="456" y="477" font-size="9.5" fill="#B4762B" dominant-baseline="middle">四个功能脑（方案态）</text>
+<text x="456" y="491" font-size="9" fill="#7A5A32" dominant-baseline="middle">工作 / 情绪 / 元认知 / 离线巩固</text>
+<text x="452" y="522" font-size="9" fill="#8A8A84" dominant-baseline="middle">最小改动方案：影子层 + 4 新库</text>
+<text x="452" y="538" font-size="9" fill="#8A8A84" dominant-baseline="middle">总开关默认关 · 验证通过再开</text>
+<text x="452" y="558" font-size="9" fill="#8A8A84" dominant-baseline="middle">不改哈希锁定文件 · 不复制事实</text>
+<text x="452" y="578" font-size="9" fill="#8A8A84" dominant-baseline="middle">工具数保持 11 · 验收 30/32</text>
+<text x="452" y="594" font-size="9" fill="#8A8A84" dominant-baseline="middle">详见加脑实施方案文档</text>
+
+<path d="M228 606 L228 628" fill="none" stroke="#D6D5CE"/>
+<path d="M540 606 L540 628" fill="none" stroke="#D6D5CE"/>
+
+<rect x="36" y="634" width="608" height="94" rx="10" fill="#FFFFFF" stroke="#A8D6C0" stroke-width="1.2"/>
+<text x="52" y="655" font-size="12" font-weight="500" fill="#1D9E75">L3 加固与守护层 · 18 + 6 个源码文件 · 全开 · 保险栓全关</text>
+<text x="52" y="676" font-size="9.5" fill="#4A7A66" dominant-baseline="middle">S1 快照 · S2 存活时间补跑 · S3 指纹预筛 · S5 发件箱守护 · S6 溯源回收（真实写库）</text>
+<text x="52" y="693" font-size="9.5" fill="#4A7A66" dominant-baseline="middle">A1 反馈 · A2 陈旧扫描 · A3 自适应去重 · A4 出口重排 · A5 人审 · A6 判定审计 · A7 拆条增强</text>
+<text x="52" y="710" font-size="9.5" fill="#4A7A66" dominant-baseline="middle">守护四工具（3 只读旁路 + 1 受控写入）· 调用日志 · 事件去重 · 动作审计 · 白名单门控</text>
+<path d="M340 728 L340 750" fill="none" stroke="#BFBEB6" stroke-width="1.2" marker-end="url(#ar)"/>
+<text x="350" y="740" font-size="9" fill="#6E6E68" dominant-baseline="middle">④ 调度：维护 → 审核 → 扫描 → 补跑 → 守护 → 回收 → 重放</text>
+
+<rect x="36" y="756" width="608" height="94" rx="10" fill="#E9F5EF" stroke="#A8D6C0" stroke-width="1.2"/>
+<text x="52" y="777" font-size="12" font-weight="500" fill="#1D9E75">L4 引擎层 · 五端口全在线 · degraded=false（未降级）</text>
+<rect x="46" y="788" width="112" height="48" rx="6" fill="#FFFFFF" stroke="#A8D6C0"/>
+<text x="102" y="805" font-size="9" font-weight="500" fill="#1D9E75" text-anchor="middle" dominant-baseline="middle">Hindsight</text>
+<text x="102" y="819" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">后见引擎</text>
+<text x="102" y="831" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">8888</text>
+<rect x="166" y="788" width="112" height="48" rx="6" fill="#FFFFFF" stroke="#A8D6C0"/>
+<text x="222" y="805" font-size="9" font-weight="500" fill="#1D9E75" text-anchor="middle" dominant-baseline="middle">lore</text>
+<text x="222" y="819" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">知识图谱引擎</text>
+<text x="222" y="831" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">8765</text>
+<rect x="286" y="788" width="112" height="48" rx="6" fill="#FFFFFF" stroke="#A8D6C0"/>
+<text x="342" y="805" font-size="9" font-weight="500" fill="#1D9E75" text-anchor="middle" dominant-baseline="middle">MemOS</text>
+<text x="342" y="819" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">记忆操作系统</text>
+<text x="342" y="831" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">8001</text>
+<rect x="406" y="788" width="112" height="48" rx="6" fill="#FFFFFF" stroke="#A8D6C0"/>
+<text x="462" y="805" font-size="9" font-weight="500" fill="#1D9E75" text-anchor="middle" dominant-baseline="middle">lore-kb</text>
+<text x="462" y="819" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">知识库编译层</text>
+<text x="462" y="831" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">项目节点</text>
+<rect x="526" y="788" width="108" height="48" rx="6" fill="#FFFFFF" stroke="#A8D6C0"/>
+<text x="580" y="805" font-size="9" font-weight="500" fill="#1D9E75" text-anchor="middle" dominant-baseline="middle">Obsidian</text>
+<text x="580" y="819" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">黑曜石笔记</text>
+<text x="580" y="831" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">只读投影</text>
+<text x="52" y="844" font-size="9" fill="#6E6E68" dominant-baseline="middle">底座：Neo4j（图数据库）7687 · Qdrant（向量数据库）6333 · 本地向量模型服务未装（只影响多模态）</text>
+<path d="M340 850 L340 872" fill="none" stroke="#D6D5CE"/>
+
+<rect x="36" y="878" width="608" height="178" rx="10" fill="#FFFFFF" stroke="#EFC08A" stroke-width="1.2"/>
+<text x="52" y="899" font-size="12" font-weight="500" fill="#26261F">L5 存储层 · 主库 25 表 · 五个环境库各 11 表 · 完整性全部 ok</text>
+<rect x="46" y="910" width="138" height="40" rx="6" fill="#E9F5EF" stroke="#A8D6C0"/>
+<text x="115" y="924" font-size="9" font-weight="500" fill="#1D9E75" text-anchor="middle" dominant-baseline="middle">memory.db（主库）</text>
+<text x="115" y="939" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">182 活跃 · 258 溯源</text>
+<rect x="198" y="910" width="138" height="40" rx="6" fill="#E9F5EF" stroke="#A8D6C0"/>
+<text x="267" y="924" font-size="9" font-weight="500" fill="#1D9E75" text-anchor="middle" dominant-baseline="middle">envs ×5（环境库）</text>
+<text x="267" y="939" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">45/39/45/53/182</text>
+<rect x="350" y="910" width="138" height="40" rx="6" fill="#E9F5EF" stroke="#A8D6C0"/>
+<text x="419" y="924" font-size="9" font-weight="500" fill="#1D9E75" text-anchor="middle" dominant-baseline="middle">outbox（发件箱）</text>
+<text x="419" y="939" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">182 done · 0 pending</text>
+<rect x="502" y="910" width="132" height="40" rx="6" fill="#E9F5EF" stroke="#A8D6C0"/>
+<text x="568" y="924" font-size="9" font-weight="500" fill="#1D9E75" text-anchor="middle" dominant-baseline="middle">笔记 / 项目节点</text>
+<text x="568" y="939" font-size="8.5" fill="#4A7A66" text-anchor="middle" dominant-baseline="middle">182 / 582</text>
+<text x="52" y="968" font-size="9" fill="#6E6E68" dominant-baseline="middle">治理表：mem_feedback 0 · lifecycle_review 0 · stale_candidate 0 · judge_audit_log 3（零污染预期）</text>
+<text x="52" y="985" font-size="9" fill="#6E6E68" dominant-baseline="middle">guard_incident（守护事件）7 全部 resolved（已解决）· 0 open（打开）</text>
+<text x="52" y="1002" font-size="9" fill="#6E6E68" dominant-baseline="middle">op_state（水位）5 项：加固安装 / 呈递计数 15 / 心跳 / 生命周期水位</text>
+<text x="52" y="1023" font-size="9" fill="#6E6E68" dominant-baseline="middle">验证：全局 30/32（2 项测试资产边界） · 通电 47/47 · 加固 52/52 · 握手自检通过</text>
+<text x="52" y="1041" font-size="9" fill="#6E6E68" dominant-baseline="middle">备份：backups/landing-20261125-125508/（627 文件 / 3.6 兆字节）可整体回滚</text>
+
+<rect x="36" y="1066" width="608" height="28" rx="7" fill="#FFF8E1" stroke="#E8D48B" stroke-width="1.1"/>
+<text x="52" y="1080" font-size="9.5" font-weight="500" fill="#7A5A32" dominant-baseline="middle">红线：不改哈希锁定文件 · 不复制 182 条事实 · 工具数保持 11 · 加脑开关默认关 · 验收 30/32（2 项测试资产边界）</text>
+</svg>
+  </div>
+  <div class="foot">
+    <b>怎么读</b>：绿=已落盘且已通电；橙虚线=方案态未实施。编号 ①–④ 对应任务接入、召回呈递、回写审核、调度治理。<br>
+    <b>口径</b>：当前生产为五个环境脑（在线呈递 4，全局脑只读广播）；四个功能脑是最小改动方案的目标态，尚未实施。<br>
+    <b>依据</b>：当前源码、当前配置与本机只读实测；文中英文均在配套总说明中给出中文标注。<br>
+    <b>层号</b>：L2 含环境脑 + 项目脑，L3 为加固与守护，L4 为引擎层；加脑路线图已按此口径对齐。
+  </div>
+</div>
+</body>
+</html>

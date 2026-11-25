@@ -1,0 +1,151 @@
+"""统一守护循环 + CLI（设计 §2.5/§5.5/§6.5/§A2.5 触发入口）。
+
+把 S2/S5/S6/A2 的治理动作合成可 cron 调用的单步与常驻循环。纯加法：
+不接入 6+1 工具，不改任何既有文件。conn / now_fn 全部注入，默认 dry-run。
+
+CLI：
+  python -m orchestrator.hardening.hardening_daemon --once --db <path>
+  python -m orchestrator.hardening.hardening_daemon --forever --db <path>
+  python -m orchestrator.hardening.hardening_daemon --catch-up-ttl --db <path>
+  python -m orchestrator.hardening.hardening_daemon --guard-outbox --db <path>
+  python -m orchestrator.hardening.hardening_daemon --sweep-provenance --apply --db <path>
+  python -m orchestrator.hardening.hardening_daemon --scan-stale --apply --db <path>
+  python -m orchestrator.hardening.hardening_daemon --review-queue-stats --db <path>
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+import sys
+import time
+
+from . import hardening_store as hstore
+from .hardening_config import clock, load_config, resolve_db_path
+from . import ttl_selfheal, outbox_guard, provenance_gc, stale_scan
+from .review_queue import ReviewQueueGuard
+
+
+def _open_conn(db_path: str | None, cfg) -> sqlite3.Connection:
+    path = resolve_db_path(db_path, cfg)
+    if not path:
+        raise SystemExit("必须显式 --db <path> 或在 config/hardening.yaml 配置 paths.db_path（零污染）")
+    conn = sqlite3.connect(path, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    # 建齐既有表（引用既有 DDL 常量，纯加法；生产库已有则 IF NOT EXISTS 无副作用）
+    from .. import store as _store, ingest_provenance as _ip
+    conn.executescript(_store.SCHEMA)
+    _ip.create_tables(conn)
+    return conn
+
+
+def run_once(conn, *, cfg=None, now_fn=None, apply_changes: bool = False) -> dict:
+    """单步治理循环。
+
+    【全开关通电】S2/S5/S6/A2 全部受对应 enabled 门控（此前无条件调用）；
+    dry_run 由「--apply 显式确认」+「container.require_apply_flag 安全阀」共同决定，
+    未显式 apply 时连 outbox_guard 也只做只读预演，绝不落库。
+    """
+    hc = cfg if cfg is not None else load_config()
+    nf = clock(now_fn)
+    hstore.create_tables(conn)
+    # 安全阀：require_apply_flag=true 时，只有显式 --apply 才允许真实写库
+    effective_apply = bool(apply_changes)
+    out: dict = {"at": float(nf()), "enabled": hc.enabled,
+                 "apply_guard": {"require_apply_flag": hc.container.require_apply_flag,
+                                 "apply_changes": bool(apply_changes),
+                                 "effective_apply": effective_apply}}
+    if not hc.enabled:
+        out["skipped"] = "hardening.enabled=false"
+        return out
+    try:
+        if hc.ttl_selfheal.enabled:
+            out["ttl"] = ttl_selfheal.catch_up(
+                conn, now_fn=nf, cfg=ttl_selfheal.TtlSelfHealConfig(
+                    catch_up_after_days=hc.ttl_selfheal.catch_up_after_days,
+                    first_run_baseline=hc.ttl_selfheal.first_run_baseline,
+                    max_catch_up_per_start=hc.ttl_selfheal.max_catch_up_per_start))
+        else:
+            out["ttl"] = {"skipped": "hardening.ttl_selfheal.enabled=false"}
+    except Exception as e:
+        out["ttl"] = {"ran": False, "reason": f"{type(e).__name__}: {e}"}
+    try:
+        if hc.outbox_guard.enabled:
+            out["outbox"] = outbox_guard.enforce(
+                conn, cfg=outbox_guard.OutboxGuardConfig(
+                    max_pending=hc.outbox_guard.max_pending,
+                    max_age_days=hc.outbox_guard.max_age_days,
+                    max_attempts=hc.outbox_guard.max_attempts,
+                    retain_done_days=hc.outbox_guard.retain_done_days,
+                    prune_batch=hc.outbox_guard.prune_batch),
+                now_fn=nf, dry_run=not effective_apply)
+        else:
+            out["outbox"] = {"skipped": "hardening.outbox_guard.enabled=false"}
+    except Exception as e:
+        out["outbox"] = {"error": f"{type(e).__name__}: {e}"}
+    try:
+        if hc.provenance_gc.enabled:
+            out["provenance"] = provenance_gc.sweep(
+                conn, cfg=provenance_gc.ProvenanceGcConfig(
+                    dry_run_default=hc.provenance_gc.dry_run,
+                    stale_after_days=hc.provenance_gc.stale_after_days,
+                    batch_size=hc.provenance_gc.batch_size),
+                now_fn=nf, dry_run=(not effective_apply) if hc.provenance_gc.dry_run else False)
+        else:
+            out["provenance"] = {"skipped": "hardening.provenance_gc.enabled=false"}
+    except Exception as e:
+        out["provenance"] = {"error": f"{type(e).__name__}: {e}"}
+    try:
+        if hc.stale_scan.enabled:
+            out["stale"] = stale_scan.scan_once(
+                conn, cfg=stale_scan.StaleScanConfig(
+                    dry_run_default=hc.stale_scan.dry_run,
+                    stale_age_days=hc.stale_scan.stale_age_days),
+                now_fn=nf, dry_run=(not effective_apply) if hc.stale_scan.dry_run else False)
+        else:
+            out["stale"] = {"skipped": "hardening.stale_scan.enabled=false"}
+    except Exception as e:
+        out["stale"] = {"error": f"{type(e).__name__}: {e}"}
+    return out
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="neuro-hardening-daemon")
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--once", action="store_true")
+    g.add_argument("--forever", action="store_true")
+    g.add_argument("--catch-up-ttl", action="store_true")
+    g.add_argument("--guard-outbox", action="store_true")
+    g.add_argument("--sweep-provenance", action="store_true")
+    g.add_argument("--scan-stale", action="store_true")
+    g.add_argument("--review-queue-stats", action="store_true")
+    ap.add_argument("--apply", action="store_true", help="显式确认：把 dry-run 动作落库")
+    ap.add_argument("--db", default=None)
+    a = ap.parse_args(argv)
+    cfg = load_config()
+    conn = _open_conn(a.db, cfg)
+    hstore.create_tables(conn)
+
+    if a.catch_up_ttl:
+        rep = ttl_selfheal.catch_up(conn, now_fn=clock(None))
+    elif a.guard_outbox:
+        rep = outbox_guard.enforce(conn, now_fn=clock(None))
+    elif a.sweep_provenance:
+        rep = provenance_gc.sweep(conn, dry_run=not a.apply, now_fn=clock(None))
+    elif a.scan_stale:
+        rep = stale_scan.scan_once(conn, dry_run=not a.apply, now_fn=clock(None))
+    elif a.review_queue_stats:
+        rep = ReviewQueueGuard(conn).stats()
+    else:  # --once 或默认
+        rep = run_once(conn, cfg=cfg, apply_changes=a.apply)
+        if a.forever:
+            while True:
+                print(json.dumps(rep, ensure_ascii=False), flush=True)
+                time.sleep(int(cfg.daemon.interval_seconds))
+                rep = run_once(conn, cfg=cfg, apply_changes=a.apply)
+    print(json.dumps(rep, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

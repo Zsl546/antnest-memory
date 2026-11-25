@@ -1,0 +1,41 @@
+{
+  "thresholds": {
+    "min_chars": 8,
+    "min_info_density": 0.18,
+    "stopword_ratio_max": 0.55,
+    "hamming_threshold": 5,
+    "jaccard_threshold": 0.6,
+    "half_life_days": 30.0,
+    "archive_below": 0.05,
+    "rrf_k": 60,
+    "token_budget": 1800,
+    "max_results": 12
+  },
+  "gate_short": "rejected",
+  "gate_ok": "stored",
+  "dedup_duplicate": "duplicate",
+  "classify": {
+    "decision": "decision",
+    "entity": "entity",
+    "feedback": "feedback",
+    "default": "fact"
+  },
+  "layers_degraded": [],
+  "correct_status": "stored",
+  "old_superseded": "superseded",
+  "recall_fields": [
+    "content",
+    "id",
+    "layers",
+    "score",
+    "type"
+  ],
+  "status_keys": [
+    "by_status",
+    "by_type",
+    "db_path",
+    "degraded_mode",
+    "engines",
+    "total"
+  ]
+}

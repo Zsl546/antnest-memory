@@ -1,0 +1,107 @@
+{
+  "version": 2,
+  "schema_version": "v2",
+  "files": {
+    "raw/ARCHITECTURE.md": {
+      "sha256": "82efc2c097188f6a9dacbe1a36e336ad0689fdda4efbd905b13f61bf7cb9b644",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/PRINCIPLES.md": {
+      "sha256": "9938a19f7e121b46fbd22ce12e62d1389c27c650e7c63b3bb7e343d948237c53",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/WINDOWS-快速开始.md": {
+      "sha256": "d56d1b7ad3612b44693d136cf7813181b010dddb1c766c9fd3db688349a99c16",
+      "compiled_at": null
+    },
+    "raw/codex挂载-Windows实现记录.md": {
+      "sha256": "3804b944584305407aaf7b63833042c61d49d4c13a6412ff8e4f55e702c7d811",
+      "compiled_at": null
+    },
+    "raw/codex挂载-实现记录.md": {
+      "sha256": "b217824461058fe070766408b6435196ce035cb7cb48fcca11f0d6aeb354e2b1",
+      "compiled_at": null
+    },
+    "raw/从0全量验证报告-20261123.md": {
+      "sha256": "b2662154d0fd0344a8de1ec0c0daa53e00bc5727c5e14dc8206deed20399cfec",
+      "compiled_at": null
+    },
+    "raw/内部守护系统-设计-R1修订.md": {
+      "sha256": "21efe8e378ba5346305343d75b3527e16dff8c2d05ef5094f752487bd493eb69",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/存储容器分类与内容详解.md": {
+      "sha256": "efdd1dea92d4b2c91328799a1a6f043433912701bb0ffc19aac7e21a52ce5ee1",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/总大脑与codex职责边界-输出回写契约设计.md": {
+      "sha256": "8212687243a4db2ad2c7157235d4c8a932ea9054e4b7e9f4c4059cb5eb25cf37",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/新增功能工作原理说明.md": {
+      "sha256": "1dfb6c0199cf28bd8eb728e6678034a1996e6bf908591eafde30da5cd6714ed9",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/架构设计文档.md": {
+      "sha256": "fbc1896cc5dd6feedb89a005944576d2d393c4f04d26f9e4a8de9021be488bde",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/满血验证漏洞修复-R2设计.md": {
+      "sha256": "c8c2d2dbe3aef8e9b197e0dbe691a19f24cd48cc6931f7144d620a805c76cfda",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/用户资料入库功能-设计-R1修订.md": {
+      "sha256": "20873b7065a51902ce5db1d2a275db3ed82cd56f7b44b120a1fcba5e417a45a9",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/神经元大脑-融合统一完整文档.md": {
+      "sha256": "1f0cc1a8ec910a49ee9ad74edb7b2bd336acbac81323580b93b71a893c4e7055",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/神经元大脑B版-现有功能完整讲解.md": {
+      "sha256": "fc6cd6c5ea3c78dbe221277775e301def7ad03d2e0097c78f01fc4d39d1b86db",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/自检脚本-Windows用法.md": {
+      "sha256": "bb4128df094493c7ada9505bde7630adc3ff47da4b47f5224cfdf9e3856be34d",
+      "compiled_at": null
+    },
+    "raw/落地清单-纯增量.md": {
+      "sha256": "001bd1d2efd588115f8d998fd27c276bbcae818f77ec2cb024433c37362a1f91",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/长期稳定性与准确性隐患分析.md": {
+      "sha256": "9442f9b68990c6c660fb1b1af3de88b475aeb60f683f045de0e02fd981cb48d6",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/长期隐患根治与缓解-补强设计.md": {
+      "sha256": "4b55dc6b9b260034b118b8cd56f36066966623e9b876eae9953fba5e0fdf06fb",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/项目向量库大脑接入总脑-架构设计.md": {
+      "sha256": "f229ee1291b303a001ae982cb186d0bee428c5b4c0e0d8c89befa9554063f274",
+      "compiled_at": null,
+      "compiled": true
+    },
+    "raw/项目级向量知识库与记忆生命周期设计.md": {
+      "sha256": "bd8f9be1a4ae85f26bd890736dc5c127fceb271a0feeed9bbea1d235893708a6",
+      "compiled_at": null,
+      "compiled": true
+    }
+  },
+  "page_count": 47
+}

@@ -1,0 +1,96 @@
+# ============================================================
+# 五工具隔离部署 —— 解决「功能重叠 + 硬冲突 + 噪音污染」的基建层
+#
+# 隔离原则：
+#  1) lore(lore-sdk) 与 lore-kb 命令/包名完全相同 —— 分装在不同容器/venv，绝不共存
+#  2) 每个引擎独立存储卷，物理隔离，避免记忆交叉污染
+#  3) 所有引擎默认 profile 关闭；Codex 只经 neuro-brain 统一入口访问
+#  4) 需要某引擎时按 profile 单独启用，避免四套记忆同时注入产生噪音
+# ============================================================
+
+services:
+  # ---------- 核心：Hindsight（海马体，内置 Postgres+pgvector）----------
+  hindsight:
+    image: ghcr.io/vectorize-io/hindsight:latest
+    container_name: neuro-hindsight
+    restart: unless-stopped
+    ports:
+      - "8888:8888"   # API
+      - "9999:9999"   # UI
+    environment:
+      HINDSIGHT_API_LLM_PROVIDER: ${LLM_PROVIDER:-openai-codex}   # 可复用 ChatGPT/Claude/Copilot 订阅
+      HINDSIGHT_API_LLM_API_KEY: ${LLM_API_KEY:-}
+      HINDSIGHT_API_LLM_BASE_URL: ${LLM_BASE_URL:-}
+    volumes:
+      - hindsight-data:/home/hindsight/.pg0
+    profiles: ["hindsight"]
+
+  # ---------- lore-sdk（语义图谱层，自带 Postgres+pgvector）----------
+  lore-db:
+    image: pgvector/pgvector:pg16
+    container_name: neuro-lore-db
+    environment:
+      POSTGRES_DB: lore
+      POSTGRES_USER: lore
+      POSTGRES_PASSWORD: ${LORE_DB_PASSWORD:-lorepass}
+    volumes:
+      - lore-db-data:/var/lib/postgresql/data
+    profiles: ["lore"]
+
+  lore:
+    image: python:3.11-slim
+    container_name: neuro-lore
+    depends_on: [lore-db]
+    command: >
+      bash -c "pip install -i https://mirrors.aliyun.com/pypi/simple 'lore-sdk[server,solo,mcp]' httpx &&
+               (lore bootstrap --fix || true) &&
+               lore serve --host 0.0.0.0 --require-auth"
+    environment:
+      DATABASE_URL: postgresql://lore:${LORE_DB_PASSWORD:-lorepass}@lore-db:5432/lore
+      LORE_PORT: "8765"
+      LORE_API_KEY: ${LORE_API_KEY:-changeme}
+      OPENAI_API_KEY: ${LLM_API_KEY:-}
+    ports:
+      - "8765:8765"
+    profiles: ["lore"]
+
+  # ---------- MemOS（前额叶调度层，Neo4j + Qdrant）----------
+  mos-neo4j:
+    image: neo4j:5.26-community
+    container_name: neuro-mos-neo4j
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-<LOCAL_NEO4J_PASSWORD>}
+    volumes:
+      - mos-neo4j-data:/data
+    profiles: ["mos"]
+
+  mos-qdrant:
+    image: qdrant/qdrant:latest
+    container_name: neuro-mos-qdrant
+    volumes:
+      - mos-qdrant-data:/qdrant/storage
+    profiles: ["mos"]
+
+  mos:
+    image: python:3.11-slim
+    container_name: neuro-mos
+    depends_on: [mos-neo4j, mos-qdrant]
+    command: >
+      bash -c "pip install -i https://mirrors.aliyun.com/pypi/simple 'MemoryOS[all]' &&
+               uvicorn memos.api.server_api:app --host 0.0.0.0 --port 8001"
+    environment:
+      NEO4J_URI: bolt://mos-neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-<LOCAL_NEO4J_PASSWORD>}
+      QDRANT_URL: http://mos-qdrant:6333
+      OPENAI_API_KEY: ${LLM_API_KEY:-}
+      MOS_EMBEDDER_API_KEY: ${LLM_API_KEY:-}
+    ports:
+      - "8001:8001"
+    profiles: ["mos"]
+
+volumes:
+  hindsight-data:
+  lore-db-data:
+  mos-neo4j-data:
+  mos-qdrant-data:

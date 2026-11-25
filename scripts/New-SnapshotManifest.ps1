@@ -1,0 +1,81 @@
+﻿[CmdletBinding()]
+param(
+    [string]$PackageRoot = '',
+    [string]$SnapshotId = '2026-11-25'
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+if (-not $PackageRoot) { $PackageRoot = Split-Path -Parent $PSScriptRoot }
+$PackageRoot = [System.IO.Path]::GetFullPath($PackageRoot)
+$SnapshotDir = Join-Path $PackageRoot ('snapshots\' + $SnapshotId)
+New-Item -ItemType Directory -Path $SnapshotDir -Force | Out-Null
+
+$manifestPath = Join-Path $SnapshotDir 'manifest.sha256'
+$statePath = Join-Path $SnapshotDir 'SNAPSHOT.json'
+$excludeRoots = @('.git', 'dist', 'app\data', 'app\logs', 'app\.venv', 'app\.venvs',
+                  'app\.memos', 'app\obsidian-vault', 'service\logs', 'service\pids',
+                  'service\backups')
+
+$files = Get-ChildItem -LiteralPath $PackageRoot -Recurse -File | Where-Object {
+    $relative = $_.FullName.Substring($PackageRoot.Length + 1)
+    if ($relative -match '(^|\\)(__pycache__|\.memos|pids|logs|backups)(\\|$)' -or
+        $_.Extension -in @('.pyc','.db','.db-wal','.db-shm','.log','.pid')) {
+        return $false
+    }
+    $excluded = $false
+    foreach ($root in $excludeRoots) {
+        if ($relative -eq $root -or $relative.StartsWith($root + '\')) {
+            $excluded = $true
+            break
+        }
+    }
+    if ($relative -in @(
+        "snapshots\$SnapshotId\manifest.sha256",
+        "snapshots\$SnapshotId\SNAPSHOT.json"
+    )) {
+        $excluded = $true
+    }
+    -not $excluded
+}
+
+$entries = foreach ($file in ($files | Sort-Object FullName)) {
+    $relative = $file.FullName.Substring($PackageRoot.Length + 1).Replace('\', '/')
+    $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+    [pscustomobject]@{
+        Path = $relative
+        SHA256 = $hash
+        Bytes = $file.Length
+    }
+}
+
+$lines = foreach ($entry in $entries) {
+    "$($entry.SHA256)  $($entry.Path)"
+}
+[System.IO.File]::WriteAllLines(
+    $manifestPath,
+    [string[]]$lines,
+    (New-Object System.Text.UTF8Encoding($false))
+)
+
+$version = (Get-Content -LiteralPath (Join-Path $PackageRoot 'VERSION') -Raw -Encoding UTF8).Trim()
+$state = [ordered]@{
+    snapshotId = $SnapshotId
+    version = $version
+    generatedAtUtc = [DateTime]::UtcNow.ToString('o')
+    fileCount = @($entries).Count
+    totalBytes = [long](($entries | Measure-Object Bytes -Sum).Sum)
+    excludedRuntimeData = @(
+        'app/data', 'app/obsidian-vault', 'app/.venv', 'app/.venvs',
+        'app/.memos', 'service/logs', 'service/pids', 'service/backups',
+        'models', 'secrets'
+    )
+}
+[System.IO.File]::WriteAllText(
+    $statePath,
+    ($state | ConvertTo-Json -Depth 5),
+    (New-Object System.Text.UTF8Encoding($false))
+)
+
+Write-Host "SNAPSHOT_OK files=$($state.fileCount) bytes=$($state.totalBytes)"
+Write-Host "manifest=$manifestPath"

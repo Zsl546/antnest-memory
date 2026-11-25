@@ -1,0 +1,192 @@
+﻿[CmdletBinding()]
+param(
+    [string]$PackageRoot = ''
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+if (-not $PackageRoot) { $PackageRoot = Split-Path -Parent $PSScriptRoot }
+$PackageRoot = [System.IO.Path]::GetFullPath($PackageRoot)
+$errors = New-Object System.Collections.Generic.List[string]
+
+function Add-Error([string]$Message) {
+    $errors.Add($Message)
+    Write-Host "[失败] $Message" -ForegroundColor Red
+}
+
+function Add-Ok([string]$Message) {
+    Write-Host "[通过] $Message" -ForegroundColor Green
+}
+
+$required = @(
+    'VERSION',
+    'README.md',
+    'SECURITY.md',
+    'Install-NeuroBrain.cmd',
+    'Uninstall-NeuroBrain.cmd',
+    'app\pyproject.toml',
+    'app\orchestrator\mcp_server_guardian.py',
+    'app\orchestrator\brain_hub.py',
+    'service\codex_bridge.py',
+    'service\watchdog.ps1',
+    'service\verify.py',
+    'locks\hindsight.requirements.txt',
+    'locks\lore.requirements.txt',
+    'locks\mos.requirements.txt',
+    'installer\scripts\Install-NeuroBrain.ps1',
+    'installer\scripts\Uninstall-NeuroBrain.ps1'
+)
+foreach ($relative in $required) {
+    if (-not (Test-Path -LiteralPath (Join-Path $PackageRoot $relative))) {
+        Add-Error "缺少必需文件：$relative"
+    }
+}
+if ($errors.Count -eq 0) { Add-Ok "关键文件齐全：$($required.Count) 项" }
+
+$forbiddenDirs = @(
+    'app\data',
+    'app\logs',
+    'app\.venv',
+    'app\.venvs',
+    'app\.memos',
+    'app\obsidian-vault',
+    'service\logs',
+    'service\pids',
+    'service\backups'
+)
+foreach ($relative in $forbiddenDirs) {
+    if (Test-Path -LiteralPath (Join-Path $PackageRoot $relative)) {
+        Add-Error "发布包混入运行时目录：$relative"
+    }
+}
+if ($errors.Count -eq 0) { Add-Ok '未混入数据、虚拟环境、日志或备份目录' }
+
+$forbiddenFiles = Get-ChildItem -LiteralPath $PackageRoot -Recurse -File | Where-Object {
+    $relative = $_.FullName.Substring($PackageRoot.Length + 1)
+    $relative -notmatch '^(\.git|dist)(\\|$)' -and (
+        $relative -match '(^|\\)(__pycache__|\.memos|pids|logs|backups)(\\|$)' -or
+        $_.Extension -in @('.db','.db-wal','.db-shm','.log','.pid','.pyc')
+    )
+}
+if ($forbiddenFiles) {
+    foreach ($file in $forbiddenFiles | Select-Object -First 20) {
+        Add-Error ("发现禁止发布的运行文件：" + $file.FullName.Substring($PackageRoot.Length + 1))
+    }
+} elseif ($errors.Count -eq 0) {
+    Add-Ok '未发现数据库、日志、PID 或字节码文件'
+}
+
+$psFiles = Get-ChildItem -LiteralPath $PackageRoot -Recurse -File -Filter '*.ps1'
+foreach ($file in $psFiles) {
+    $tokens = $null
+    $parseErrors = $null
+    [System.Management.Automation.Language.Parser]::ParseFile(
+        $file.FullName,
+        [ref]$tokens,
+        [ref]$parseErrors
+    ) | Out-Null
+    if ($parseErrors.Count -gt 0) {
+        Add-Error ("PowerShell 语法错误：" + $file.FullName + "；" +
+            (($parseErrors | ForEach-Object { $_.Message }) -join ' | '))
+    }
+}
+Add-Ok "PowerShell 语法检查：$($psFiles.Count) 个文件"
+
+$pythonCommand = $null
+$py = Get-Command py.exe -ErrorAction SilentlyContinue
+if ($py) {
+    & $py.Source -3.11 -c "import sys" 2>$null
+    if ($LASTEXITCODE -eq 0) { $pythonCommand = @($py.Source, '-3.11') }
+}
+if (-not $pythonCommand) {
+    $python = Get-Command python.exe -ErrorAction SilentlyContinue
+    if ($python) { $pythonCommand = @($python.Source) }
+}
+if ($pythonCommand) {
+    $tempCache = Join-Path $env:TEMP ('neuro-pycache-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $tempCache -Force | Out-Null
+    $oldCache = $env:PYTHONPYCACHEPREFIX
+    $env:PYTHONPYCACHEPREFIX = $tempCache
+    try {
+        $exe = $pythonCommand[0]
+        $prefix = @()
+        if ($pythonCommand.Count -gt 1) { $prefix = $pythonCommand[1..($pythonCommand.Count - 1)] }
+        & $exe @prefix -m compileall -q (Join-Path $PackageRoot 'app\orchestrator') (Join-Path $PackageRoot 'service')
+        if ($LASTEXITCODE -ne 0) { Add-Error 'Python 源码编译检查失败' }
+        else { Add-Ok 'Python 源码编译检查通过' }
+    } finally {
+        $env:PYTHONPYCACHEPREFIX = $oldCache
+        Remove-Item -LiteralPath $tempCache -Recurse -Force -ErrorAction SilentlyContinue
+    }
+} else {
+    Add-Error '未找到 Python，无法执行源码编译检查'
+}
+
+$secretPatterns = @(
+    'C:\\Users\\ZSL13',
+    'C:/Users/ZSL13',
+    'lore_sk_changeme',
+    'neopass123',
+    'LSLJCHOj6t3KiztyRenWhD',
+    'Hpoe3Se1d4P3lXIoSGb2i5',
+    '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----',
+    'gh[pousr]_[A-Za-z0-9]{20,}',
+    'github_pat_[A-Za-z0-9_]{20,}',
+    'AKIA[0-9A-Z]{16}'
+)
+$textFiles = Get-ChildItem -LiteralPath $PackageRoot -Recurse -File |
+    Where-Object {
+        $_.Extension.ToLowerInvariant() -in @(
+            '.md','.py','.yaml','.yml','.toml','.ps1','.sh','.txt','.json','.cmd','.example'
+        ) -and $_.FullName -notmatch '\\.git\\|\\dist\\' -and $_.FullName -ne $PSCommandPath
+    }
+foreach ($file in $textFiles) {
+    $text = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8
+    foreach ($pattern in $secretPatterns) {
+        if ($text -match $pattern) {
+            $relative = $file.FullName.Substring($PackageRoot.Length + 1)
+            Add-Error "敏感模式 '$pattern' 命中：$relative"
+        }
+    }
+}
+if ($errors.Count -eq 0) { Add-Ok "敏感信息扫描通过：$($textFiles.Count) 个文本文件" }
+
+$validateScript = Join-Path $PackageRoot 'installer\scripts\Install-NeuroBrain.ps1'
+& pwsh -NoProfile -ExecutionPolicy Bypass -File $validateScript -ValidateOnly
+if ($LASTEXITCODE -ne 0) { Add-Error '安装器只读校验失败' }
+else { Add-Ok '安装器只读校验通过' }
+
+$manifest = Join-Path $PackageRoot 'snapshots\2026-11-25\manifest.sha256'
+if (Test-Path -LiteralPath $manifest) {
+    $manifestErrors = 0
+    foreach ($line in Get-Content -LiteralPath $manifest -Encoding UTF8) {
+        if (-not $line.Trim()) { continue }
+        if ($line -notmatch '^([0-9A-Fa-f]{64})\s{2}(.+)$') {
+            Add-Error "快照清单格式错误：$line"
+            continue
+        }
+        $expected = $Matches[1].ToUpperInvariant()
+        $relative = $Matches[2].Replace('/', '\')
+        $path = Join-Path $PackageRoot $relative
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            Add-Error "快照文件缺失：$relative"
+            $manifestErrors++
+            continue
+        }
+        $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        if ($actual -ne $expected) {
+            Add-Error "快照哈希不一致：$relative"
+            $manifestErrors++
+        }
+    }
+    if ($manifestErrors -eq 0) { Add-Ok '快照 SHA-256 清单一致' }
+} else {
+    Write-Host '[提示] 尚未生成快照清单；构建 Release 前会自动生成。' -ForegroundColor Yellow
+}
+
+if ($errors.Count -gt 0) {
+    Write-Host "`nPACKAGE_TEST_FAILED：$($errors.Count) 项" -ForegroundColor Red
+    exit 1
+}
+
+Write-Host "`nPACKAGE_TEST_OK" -ForegroundColor Green

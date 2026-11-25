@@ -1,0 +1,415 @@
+{
+  "total": 68,
+  "passed": 63,
+  "failed": 5,
+  "results": [
+    {
+      "section": "S1-状态快照",
+      "name": "S1-A1 写事件序列",
+      "ok": true,
+      "evidence": "kinds=['anchor_added', 'pending_added', 'need_human_added']"
+    },
+    {
+      "section": "S1-状态快照",
+      "name": "S1-A2 digest确定性",
+      "ok": true,
+      "evidence": "digest[:12]=7ad45d985ffa"
+    },
+    {
+      "section": "S1-状态快照",
+      "name": "S1-A3 崩溃回放三类逐字段还原",
+      "ok": true,
+      "evidence": "anchors_eq=True pending_eq=True need_human_eq=True replay={'anchors': 1, 'pending': 1, 'need_human': 1, 'last_seq': 3}"
+    },
+    {
+      "section": "S1-状态快照",
+      "name": "S1-A4 诚实标注-created_at非墙钟逐字",
+      "ok": true,
+      "evidence": "replay.created_at=1700000000.0 (注入固定时钟; super()用墙钟, 设计AC-S1-1仅要求digest相等, 此处如实标注created_at为落盘值非崩溃前墙钟值)"
+    },
+    {
+      "section": "S1-状态快照",
+      "name": "S1-A5 compact有界且在途零丢",
+      "ok": true,
+      "evidence": "before_anchors=31 after_anchors=31 compact={'compacted': True, 'events': 6, 'folded': 28, 'cutoff_seq': 28, 'kept': 5}"
+    },
+    {
+      "section": "S1-状态快照",
+      "name": "S1-A6 WAL事件JSON可解析",
+      "ok": true,
+      "evidence": "events=6 all_payload_dict=True"
+    },
+    {
+      "section": "S1-状态快照",
+      "name": "S1-A7 裸Cortex原逻辑对比",
+      "ok": true,
+      "evidence": "digest_eq=True propose_eq=True review_decision=NEED_HUMAN==NEED_HUMAN"
+    },
+    {
+      "section": "S2-TTL自愈",
+      "name": "S2-A1 过期补跑一次+水位推进",
+      "ok": true,
+      "evidence": "ran=True calls=1 wm_after=1700000000.0"
+    },
+    {
+      "section": "S2-TTL自愈",
+      "name": "S2-A2 未达阈值零调用",
+      "ok": true,
+      "evidence": "ran=False calls=0 reason=未达补跑阈值（已过 0.500 天）"
+    },
+    {
+      "section": "S2-TTL自愈",
+      "name": "S2-A3 异常水位不推进+reason非空",
+      "ok": true,
+      "evidence": "ran=False wm_unchanged=True reason=review_fn 异常: RuntimeError: simulated review failure"
+    },
+    {
+      "section": "S2-TTL自愈",
+      "name": "S2-A4 同水位连续调用不重复执行",
+      "ok": true,
+      "evidence": "ran_a=True ran_b=False total_calls=1 (注:设计未加跨进程锁,真正并发窗口属§6.3未覆盖项)"
+    },
+    {
+      "section": "S2-TTL自愈",
+      "name": "S2-A5 首次仅打基线不跑",
+      "ok": true,
+      "evidence": "ran=False calls=0 reason=首次运行：仅打基线，不补跑历史"
+    },
+    {
+      "section": "S3-指纹索引",
+      "name": "S3-A1 万级汉明5必入候选(超集)",
+      "ok": true,
+      "evidence": "rows=10000 cand=1 hit_orig=True hamming=5"
+    },
+    {
+      "section": "S3-指纹索引",
+      "name": "S3-A2 Jaccard改写句strict_recall命中",
+      "ok": true,
+      "evidence": "jaccard(query,orig)=0.613 hamming=12 cand=5891 has_jaccard>=0.6_candidate=True"
+    },
+    {
+      "section": "S3-指纹索引",
+      "name": "S3-A3 degraded_tokens可观测",
+      "ok": true,
+      "evidence": "degraded_tokens_count=75 strict_recall=True"
+    },
+    {
+      "section": "S3-指纹索引",
+      "name": "S3-A4 默认全扫描语义不变(逐字对比)",
+      "ok": true,
+      "evidence": "exact_hit=42(exp42) hamming5_hit=43(exp43) no_match=None(expNone)"
+    },
+    {
+      "section": "S4-运维脚本",
+      "name": "S4-A1 bash -n语法",
+      "ok": false,
+      "evidence": "rc=1 stderr="
+    },
+    {
+      "section": "S4-运维脚本",
+      "name": "S4-EXCEPTION",
+      "ok": false,
+      "evidence": "AttributeError: 'NoneType' object has no attribute 'splitlines'"
+    },
+    {
+      "section": "S5-outbox治理",
+      "name": "S5-A1 容量超限淘汰最老10条",
+      "ok": true,
+      "evidence": "result={'expired_by_age': 0, 'expired_by_cap': 10, 'pruned': 0, 'pending': 10} expired_ids=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]"
+    },
+    {
+      "section": "S5-outbox治理",
+      "name": "S5-A2 状态值expired不改表结构",
+      "ok": true,
+      "evidence": "cols_unchanged=True cols=['id', 'layer', 'payload', 'status', 'attempts', 'last_error', 'created_at', 'next_retry']"
+    },
+    {
+      "section": "S5-outbox治理",
+      "name": "S5-A3 天龄超标expired且不被due",
+      "ok": true,
+      "evidence": "expired_by_age=1 status=expired due_count=0"
+    },
+    {
+      "section": "S5-outbox治理",
+      "name": "S5-A4 attempts超标+两轮幂等",
+      "ok": true,
+      "evidence": "round1={'expired_by_age': 1, 'expired_by_cap': 0, 'pruned': 0, 'pending': 0} round2={'expired_by_age': 0, 'expired_by_cap': 0, 'pruned': 0, 'pending': 0}"
+    },
+    {
+      "section": "S5-outbox治理",
+      "name": "S5-A5 未超限零干预",
+      "ok": true,
+      "evidence": "result={'expired_by_age': 0, 'expired_by_cap': 0, 'pruned': 0, 'pending': 1}"
+    },
+    {
+      "section": "S6-provenance GC",
+      "name": "S6-A1 孤儿标orphaned+gc_log",
+      "ok": true,
+      "evidence": "found=1 marked=1 status=orphaned gc_log=1"
+    },
+    {
+      "section": "S6-provenance GC",
+      "name": "S6-A2 deleted标/active不误标",
+      "ok": true,
+      "evidence": "deleted_status=orphaned active_status=stored"
+    },
+    {
+      "section": "S6-provenance GC",
+      "name": "S6-A3 dry_run零UPDATE+只标不删",
+      "ok": true,
+      "evidence": "dry_run=True marked=0 physical_rows 3->4 gclog 2->2"
+    },
+    {
+      "section": "S6-provenance GC",
+      "name": "S6-A4 不建外键不改DDL",
+      "ok": true,
+      "evidence": "ddl_unchanged=True fk_before=0 fk_after=0"
+    },
+    {
+      "section": "A1-反馈",
+      "name": "A1-A1 聚合权重确定值+harmful计数",
+      "ok": true,
+      "evidence": "score=1.0 (deterministic=True) counts={'score': 1.0, 'n_useful': 3, 'n_not_useful': 0, 'n_harmful': 1, 'n_accepted': 0, 'last_at': 1700000000.0}"
+    },
+    {
+      "section": "A1-反馈",
+      "name": "A1-A2 无信号中性不伪造学习",
+      "ok": true,
+      "evidence": "empty_summary={'score': 0.0, 'n_useful': 0, 'n_not_useful': 0, 'n_harmful': 0, 'n_accepted': 0, 'last_at': None}"
+    },
+    {
+      "section": "A1-反馈",
+      "name": "A1-A3 非法signal拒绝",
+      "ok": true,
+      "evidence": "illegal_signal_rejected=True"
+    },
+    {
+      "section": "A1-反馈",
+      "name": "A1-A4 memories零改动",
+      "ok": true,
+      "evidence": "mem_rows_unchanged=True"
+    },
+    {
+      "section": "A2-陈旧扫描",
+      "name": "A2-A1 200d未访问0访问进候选",
+      "ok": true,
+      "evidence": "detected=1 written=1 hit=True"
+    },
+    {
+      "section": "A2-陈旧扫描",
+      "name": "A2-A2 新鲜/高频不进age候选",
+      "ok": true,
+      "evidence": "fresh_in=False hot_age_in=False"
+    },
+    {
+      "section": "A2-陈旧扫描",
+      "name": "A2-A3 hash_conflict候选且证据含双id",
+      "ok": true,
+      "evidence": "hash_conflict_candidates=[{'mem_id': 1, 'reason': 'hash_conflict'}]"
+    },
+    {
+      "section": "A2-陈旧扫描",
+      "name": "A2-A4 不调用correct/memories不变",
+      "ok": true,
+      "evidence": "mem_unchanged=True note=候选非结论；未调用 brain.correct，未改任何记忆状态"
+    },
+    {
+      "section": "A2-陈旧扫描",
+      "name": "A2-A5 候选非结论诚实标注",
+      "ok": true,
+      "evidence": "note=候选非结论；未调用 brain.correct，未改任何记忆状态"
+    },
+    {
+      "section": "A3-阈值配置化",
+      "name": "A3-A1 默认DedupConfig 0.6/5",
+      "ok": true,
+      "evidence": "jaccard=0.6 hamming=5"
+    },
+    {
+      "section": "A3-阈值配置化",
+      "name": "A3-A2 覆盖生效且返回新对象base不变",
+      "ok": true,
+      "evidence": "eff=(0.7,6) base=(0.6,5)"
+    },
+    {
+      "section": "A3-阈值配置化",
+      "name": "A3-A3 adaptive关闭强反馈不变",
+      "ok": true,
+      "evidence": "eff2=(0.6,5)"
+    },
+    {
+      "section": "A3-阈值配置化",
+      "name": "A3-A4 自适应clamp+cooldown",
+      "ok": true,
+      "evidence": "e1=(0.8,4) e2=(0.8,4) in_range=True"
+    },
+    {
+      "section": "A4-融合重排",
+      "name": "A4-A1 rrf恒等+changed=False",
+      "ok": true,
+      "evidence": "equal=True meta={'strategy': 'rrf', 'changed': False, 'used_real_signal': False}"
+    },
+    {
+      "section": "A4-融合重排",
+      "name": "A4-A2 freshness缺字段中性",
+      "ok": true,
+      "evidence": "missing_last_access_score=0.1 (expect 0.1) meta={'strategy': 'freshness', 'changed': True, 'used_real_signal': True}"
+    },
+    {
+      "section": "A4-融合重排",
+      "name": "A4-A3 feedback全0恒等不伪造",
+      "ok": true,
+      "evidence": "score_equal=True order_equal=True only_base_score_added=True meta={'strategy': 'feedback', 'changed': False, 'used_real_signal': False}"
+    },
+    {
+      "section": "A4-融合重排",
+      "name": "A4-A4 纯函数不改输入",
+      "ok": true,
+      "evidence": "input_unchanged=True strategies=('rrf', 'freshness', 'longtail', 'feedback')"
+    },
+    {
+      "section": "A5-人审队列",
+      "name": "A5-A1 超容量归档可恢复",
+      "ok": true,
+      "evidence": "kept=3 info={'archived_age': 0, 'archived_cap': 2, 'kept': 3, 'archived': 2} archived=2 restore_ok=True"
+    },
+    {
+      "section": "A5-人审队列",
+      "name": "A5-A2 老化31d归档1d保留",
+      "ok": true,
+      "evidence": "info={'archived_age': 1, 'archived_cap': 0, 'kept': 1, 'archived': 1} kept_envs=['new']"
+    },
+    {
+      "section": "A5-人审队列",
+      "name": "A5-A3 幂等不重复归档",
+      "ok": true,
+      "evidence": "archive_count 1->1"
+    },
+    {
+      "section": "A5-人审队列",
+      "name": "A5-A4 未注入guard原行为不变",
+      "ok": true,
+      "evidence": "bare _need_human=10 (无限增长兼容)"
+    },
+    {
+      "section": "A6-judge审计",
+      "name": "A6-A1 返回字节不变+审计落库",
+      "ok": true,
+      "evidence": "raw='PASS|0.9' audit={'label': 'PASS', 'confidence': 0.9, 'model_id': 'm1', 'judge_present': 1, 'reason': 'judge 裁决'}"
+    },
+    {
+      "section": "A6-judge审计",
+      "name": "A6-A2 无Key记none不伪造",
+      "ok": true,
+      "evidence": "no_judge_row={'id': 2, 'scope': 'output', 'subject_id': 's-none', 'label': 'NEED_HUMAN', 'confidence': 0.0, 'reason': '未配置 judge', 'model_id': 'none', 'model_source': 'none', 'judge_present': 0, 'at': 1700000000.0, 'meta': '{}'}"
+    },
+    {
+      "section": "A6-judge审计",
+      "name": "A6-A3 异常记审计且仍上抛",
+      "ok": true,
+      "evidence": "exception_propagated=True audit={'label': 'NEED_HUMAN', 'reason': 'judge 异常: RuntimeError: judge boom'}"
+    },
+    {
+      "section": "A6-judge审计",
+      "name": "A6-A4 stats_by_model分组",
+      "ok": true,
+      "evidence": "model_ids=['m1', 'none']"
+    },
+    {
+      "section": "A7-拆条增强",
+      "name": "A7-A1 超长段二级切分生效",
+      "ok": true,
+      "evidence": "before=1 after=2 max_len=1197"
+    },
+    {
+      "section": "A7-拆条增强",
+      "name": "A7-A2 分隔符保留",
+      "ok": true,
+      "evidence": "any_separator_at_tail=True sample=['切分，', '一个关']"
+    },
+    {
+      "section": "A7-拆条增强",
+      "name": "A7-A3 项目列表不重复切分",
+      "ok": true,
+      "evidence": "equal=True base_n=1 enh_n=1"
+    },
+    {
+      "section": "A7-拆条增强",
+      "name": "A7-A4 无分隔符超长如实标注",
+      "ok": true,
+      "evidence": "overlong_kept=1 report={'method': 'conservative_v2', 'semantic': False, 'llm_used': False, 'overlong_kept': 1, 'before': 1, 'after': 1}"
+    },
+    {
+      "section": "A7-拆条增强",
+      "name": "A7-A5 纯函数无DB参数",
+      "ok": true,
+      "evidence": "signature_vars=('content', 'cfg', 'before', 'after')"
+    },
+    {
+      "section": "B-全局约束",
+      "name": "B1-红线7文件(R2授权3哈希锁定+未授权4 mtime守卫)",
+      "ok": true,
+      "evidence": "baseline=11-25 12:55 brain.py:hash=OK store.py:hash=OK mcp_server.py:hash=OK gate.py:11-20 11:34 dedup.py:11-20 11:36 fusion.py:11-20 11:34 output_bridge.py:11-22 14:35"
+    },
+    {
+      "section": "B-全局约束",
+      "name": "B2-既有7工具零退化",
+      "ok": true,
+      "evidence": "rc=0 tools_count=7 names=neuro_remember,neuro_recall,neuro_correct,neuro_status,neuro_submit_output,neuro_get_guidance,neuro_ingest"
+    },
+    {
+      "section": "B-全局约束",
+      "name": "B3-enabled=false零替换",
+      "ok": true,
+      "evidence": "out='False B R'"
+    },
+    {
+      "section": "B-全局约束",
+      "name": "B4-fail-safe回退原对象",
+      "ok": true,
+      "evidence": "installed=False brain_restored=True bridge_restored=True reason=装配异常已回退: RuntimeError: boom"
+    },
+    {
+      "section": "B-全局约束",
+      "name": "B5-无伪造四通道",
+      "ok": true,
+      "evidence": "A1无反馈score=0(见A1-A2) · A2候选非结论(见A2-A5) · A6无Key记model_id=none(见A6-A2) · S2首次仅打基线(见S2-A5)"
+    },
+    {
+      "section": "B-全局约束",
+      "name": "B7-opt-in正向装配生效",
+      "ok": true,
+      "evidence": "installed=True proxy=True recall_passthrough=True rerank_exit=True top1_score=1.0800"
+    },
+    {
+      "section": "B-全局约束",
+      "name": "B6-零污染生产目录哈希",
+      "ok": false,
+      "evidence": "unchanged={'data/': False, '~/.neuro-brain': True, 'demo/.baseline.json': True, '.wiki-creator/raw/': True}"
+    },
+    {
+      "section": "C-完整性",
+      "name": "C1-py_compile全量",
+      "ok": true,
+      "evidence": "rc=0 stderr="
+    },
+    {
+      "section": "C-完整性",
+      "name": "C2-bash -n全部脚本",
+      "ok": false,
+      "evidence": "rc=1 scripts=['backup.sh', 'neuro-readiness.sh', 'recover-neuro.sh'] stderr="
+    },
+    {
+      "section": "C-完整性",
+      "name": "C3-新增模块单独import",
+      "ok": false,
+      "evidence": "modules=17 import_failures=[] prod_unchanged=False"
+    },
+    {
+      "section": "C-完整性",
+      "name": "C4-SDK清单适用性N/A",
+      "ok": true,
+      "evidence": "codebuddy_agent_sdk_spec='None' -> N/A(项目用MCP SDK)"
+    }
+  ]
+}

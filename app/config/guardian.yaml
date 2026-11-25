@@ -1,0 +1,59 @@
+# 内部守护系统（Guardian）唯一阈值来源 · R1 激进全开
+# 唯一权威规格：02-design/内部守护系统-设计-R1修订.md §3.5 / §4.2
+# 纪律：未装守护入口 → 本文件根本不会被加载（惰性保证，见 §2.5）；
+#       enabled=true 仅表示「守护入口启用后检测全开」。
+# 零污染：db_path 留空=沿用注入 conn，禁止默认写 data/ 或 ~/.neuro-brain。
+version: 1
+enabled: true             # R1：激进全开
+
+paths:
+  db_path: ""             # 空=复用 brain.store.conn（注入）；禁止默认写生产目录
+
+observer:
+  enabled: true
+  sample_rate: 1.0
+  max_call_log: 2000
+  redact: true
+
+error:
+  enabled: true
+  suppress_window_s: 300
+  max_message_chars: 160
+  max_incidents: 500
+
+block:                    # R1：整体开，B1-B5 全开
+  enabled: true
+  sample_interval_s: 10
+  call_timeout_ms: 3000   # R1 激进（原 5000）
+  consecutive: 2          # 保留连续性抑制
+  lock_probe: true        # R1 开
+  lock_hold_s: 20         # R1 激进（原 30）
+  lock_consecutive: 2     # R1 激进（原 3）
+  outbox_max_pending: 60  # R1 激进（原 100）
+  outbox_stale_s: 180     # R1 激进（原 300）
+  review_backlog_max: 30  # R1 激进（原 50）
+  review_consecutive: 2   # 保留跨周期抑制
+  active_probe:           # R1：引擎主动探活开（只读 GET；未启用标 not_enabled）
+    enabled: true
+    timeout_ms: 1500
+  heartbeat:              # R1 开
+    enabled: true
+    interval_s: 10
+    miss_factor: 2.0
+
+loop:                     # R1：整体开，L1-L5 全开
+  enabled: true
+  tool_repeat:     { enabled: true, window_s: 60,  threshold: 6, same_args_ratio: 0.5 }  # L1：12→6
+  redistill:       { enabled: true, window_s: 300, threshold: 2 }                          # L2：3→2
+  need_human:      { enabled: true, window_s: 300, threshold: 2 }                          # L3：3→2
+  duplicate_retry: { enabled: true, window_s: 300, threshold: 3 }                          # L4：5→3
+  call_cycle:      { enabled: true, seq_len: 6,   min_repeats: 3 }                          # L5：seq 8→6
+  suppress_window_s: 600
+
+security:
+  require_reason: true
+  confirm_ttl_s: 120
+
+whitelist:
+  tools: [neuro_guard_status, neuro_guard_incidents, neuro_guard_action, neuro_guard_config]
+  loop_exempt: [neuro_status, neuro_recall]

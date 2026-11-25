@@ -1,0 +1,51 @@
+# Hindsight 本地离线增强镜像（轻量 ONNX 方案）
+# 目的：无 LLM Key 环境下，用内置 onnxruntime + 量化 embedding 模型跑通 Hindsight
+# 优势：无需 torch/sentence-transformers（省 800MB+），只需 23MB 量化模型
+FROM ghcr.io/vectorize-io/hindsight:latest
+
+USER root
+
+# 0) 补装 transformers 到 Hindsight 专用 venv（venv 无 pip，用系统 pip --target）
+#    镜像自带 tokenizers 0.23.3 与所有 transformers 4.x 不兼容，故同时锁定自洽组合
+RUN pip install --no-cache-dir --ignore-installed -i https://mirrors.aliyun.com/pypi/simple \
+      --target /app/api/.venv/lib/python3.11/site-packages \
+      "transformers==4.46.3" "tokenizers==0.20.3" 2>&1 | tail -5
+
+# 1) 通过 hf-mirror 下载 23MB 量化 ONNX 模型 + tokenizer 到镜像内固定路径
+ENV HF_ENDPOINT=https://hf-mirror.com
+RUN python - <<'PY'
+from huggingface_hub import hf_hub_download
+import os
+dst = "/opt/models/minilm-onnx"
+os.makedirs(dst, exist_ok=True)
+files = [
+    "onnx/model_quantized.onnx",
+    "config.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "vocab.txt",
+]
+for f in files:
+    try:
+        p = hf_hub_download(
+            repo_id="Xenova/all-MiniLM-L6-v2",
+            filename=f,
+            local_dir=dst,
+        )
+        print("downloaded", p)
+    except Exception as e:
+        print("skip", f, str(e)[:80])
+PY
+
+# 2) 本地 ONNX embedding + LLM=none(chunks-only)，无需任何 Key
+ENV HINDSIGHT_API_LLM_PROVIDER=none \
+    HINDSIGHT_API_EMBEDDINGS_PROVIDER=onnx \
+    HINDSIGHT_API_EMBEDDINGS_ONNX_MODEL_PATH=/opt/models/minilm-onnx \
+    HINDSIGHT_API_EMBEDDINGS_ONNX_TOKENIZER_NAME_OR_PATH=/opt/models/minilm-onnx \
+    HINDSIGHT_API_EMBEDDINGS_ONNX_FILE=onnx/model_quantized.onnx \
+    HINDSIGHT_API_EMBEDDINGS_ONNX_DIMENSIONS=384 \
+    HINDSIGHT_API_EMBEDDINGS_ONNX_MAX_TOKENS=256 \
+    HINDSIGHT_API_EMBEDDINGS_ONNX_POOLING=mean \
+    HF_ENDPOINT=https://hf-mirror.com
+
+USER hindsight

@@ -1,0 +1,12 @@
+# 功能脑影子层开关（2026-11-25）——默认全关，与未安装行为逐字一致
+# 四库已落盘（各 11 表 / memories=0 / integrity ok），但默认不进呈递。
+# 开启前先确认：上游依赖信号已点亮（judge 已接真实 LLM；A1 mem_feedback、TTL 生命周期按观察期决策）。
+version: 1
+
+enable_working: false       # 工作记忆：任务锚点 / 7 天过期
+enable_affect: false        # 情绪显著性：A1 反馈分（当前 mem_feedback=0，无信号留空）
+enable_metacog: false       # 元认知：A5/A6 统计 + 真实 judge 审计
+enable_consolidate: false   # 离线巩固：仅离线，不进 fan-out；调度未定义前保持关闭
+
+# db_root 留空沿用 NEURO_HUB_DB_ROOT / ~/.neuro-brain/envs
+db_root: ""
