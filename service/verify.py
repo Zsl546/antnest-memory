@@ -1,6 +1,6 @@
-"""Self-check for the local Neuro-Brain bridge: ports + MCP stdio handshake.
+"""年轮本地桥接自检：端口连通性与 MCP stdio 握手。
 
-Run with the project venv python:
+使用项目虚拟环境 Python 运行：
   C:\...\neuro-brain\.venv\Scripts\python.exe <NEURO_SERVICE_ROOT>\verify.py
 """
 from __future__ import annotations

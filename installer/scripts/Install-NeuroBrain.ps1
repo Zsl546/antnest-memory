@@ -320,7 +320,7 @@ function Copy-Package {
     robocopy (Join-Path $PackageRoot 'service') $ServiceRoot @common /XD $serviceExcludes /XF config.ps1 | Out-Null
     if ($LASTEXITCODE -ge 8) { Fail "复制 service 失败（robocopy=$LASTEXITCODE）。" }
 
-    foreach ($dir in @('docs','installer','scripts','snapshots','release-notes')) {
+    foreach ($dir in @('docs','installer','scripts','snapshots','compat')) {
         $src = Join-Path $PackageRoot $dir
         if (Test-Path -LiteralPath $src) {
             robocopy $src (Join-Path $InstallRoot $dir) @common | Out-Null
@@ -713,7 +713,7 @@ try {
     Write-Host "Codex 配置：$env:USERPROFILE\.codex\config.toml"
     Write-Host "重启 Codex 后应看到 11 个 neuro_* 工具。"
     Write-Host "验证：$InstallRoot\app\.venv\Scripts\python.exe $InstallRoot\service\verify.py"
-    Write-Host "卸载：$PackageRoot\Uninstall-NeuroBrain.cmd -InstallRoot `"$InstallRoot`""
+    Write-Host "卸载：$PackageRoot\Uninstall-TreeRing.cmd -InstallRoot `"$InstallRoot`""
     exit 0
 } catch {
     Write-Host "`n[失败] $($_.Exception.Message)" -ForegroundColor Red

@@ -3,8 +3,8 @@ param(
     [string]$PackageRoot = ''
 )
 
-# 校验年轮发布包的必需文件、运行时污染、脚本语法、敏感信息和快照哈希。
-# 旧品牌入口仅作为向后兼容文件检查，不再作为当前安装入口。
+# 校验年轮发布包的必需文件、目录分层、运行时污染、脚本语法、敏感信息和快照哈希。
+# 根目录只允许当前安装入口；旧启动器必须留在 compat 兼容归档中。
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (-not $PackageRoot) { $PackageRoot = Split-Path -Parent $PSScriptRoot }
@@ -24,12 +24,22 @@ $required = @(
     'VERSION',
     'README.md',
     'SECURITY.md',
+    'CONTRIBUTING.md',
+    'SUPPORT.md',
+    'CODE_OF_CONDUCT.md',
     'Install-TreeRing.cmd',
     'Uninstall-TreeRing.cmd',
-    'Install-ZhiShu.cmd',
-    'Uninstall-ZhiShu.cmd',
-    'Install-NeuroBrain.cmd',
-    'Uninstall-NeuroBrain.cmd',
+    'compat\legacy-launchers\Install-ZhiShu.cmd',
+    'compat\legacy-launchers\Uninstall-ZhiShu.cmd',
+    'compat\legacy-launchers\Install-NeuroBrain.cmd',
+    'compat\legacy-launchers\Uninstall-NeuroBrain.cmd',
+    'docs\README.md',
+    'docs\getting-started\README.md',
+    'docs\architecture\README.md',
+    'docs\operations\README.md',
+    'docs\reference\README.md',
+    'docs\history\README.md',
+    'docs\releases\README.md',
     'app\pyproject.toml',
     'app\orchestrator\mcp_server_guardian.py',
     'app\orchestrator\brain_hub.py',
@@ -48,6 +58,41 @@ foreach ($relative in $required) {
     }
 }
 if ($errors.Count -eq 0) { Add-Ok "关键文件齐全：$($required.Count) 项" }
+
+$version = (Get-Content -LiteralPath (Join-Path $PackageRoot 'VERSION') -Raw -Encoding UTF8).Trim()
+$releaseNote = Join-Path $PackageRoot ('docs\releases\notes\v' + $version + '.md')
+if (-not (Test-Path -LiteralPath $releaseNote -PathType Leaf)) {
+    Add-Error "当前版本的发布说明缺失：docs/releases/notes/v$version.md"
+} else {
+    Add-Ok "当前版本发布说明存在：v$version"
+}
+
+$retiredLayoutPaths = @(
+    'BRANDING.md',
+    'release-notes',
+    'docs\root',
+    'docs\release',
+    'docs\snapshot'
+)
+foreach ($relative in $retiredLayoutPaths) {
+    if (Test-Path -LiteralPath (Join-Path $PackageRoot $relative)) {
+        Add-Error "旧目录结构仍存在：$relative"
+    }
+}
+if ($errors.Count -eq 0) { Add-Ok '文档与兼容目录分层符合当前规范' }
+
+$retiredRootLaunchers = @(
+    'Install-ZhiShu.cmd',
+    'Uninstall-ZhiShu.cmd',
+    'Install-NeuroBrain.cmd',
+    'Uninstall-NeuroBrain.cmd'
+)
+foreach ($relative in $retiredRootLaunchers) {
+    if (Test-Path -LiteralPath (Join-Path $PackageRoot $relative)) {
+        Add-Error "旧启动器混入根目录：$relative"
+    }
+}
+if ($errors.Count -eq 0) { Add-Ok '根目录仅保留当前正式启动器' }
 
 $forbiddenDirs = @(
     'app\data',

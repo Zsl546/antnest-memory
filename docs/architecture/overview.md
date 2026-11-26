@@ -13,7 +13,7 @@
 
 ## 全量落地结构快照
 
-![年轮全量落地结构分层图](年轮-全量落地结构分层图-2026-11-26-2253.png)
+![年轮全量落地结构分层图](diagrams/six-layer-structure-2026-11-26-2253.png)
 
 该图是 2026-11-26 22:53 的静态快照，展示总大脑、环境脑、功能脑、守护层、五引擎、存储层与 Codex 接入关系。图中的数量、健康状态和节点结果会随运行变化，实时状态以 `neuro_status` 与 `neuro_guard_status` 为准。
 
@@ -29,7 +29,7 @@ bash setup.sh                 # 本地核心（无 Key，约 10 秒）
 
 接入 Codex：把 `config/codex-config.generated.toml` 里的 `[mcp_servers.neuro-brain]` 段落合并进 `~/.codex/config.toml`，重启 Codex 即可用自然语言调用 `neuro_remember / neuro_recall / neuro_correct / neuro_status`。
 
-> **给 Codex 的提示词**：根目录的 [`AGENTS.md`](AGENTS.md) 就是本次交付的 Codex 指令——把它作为项目级指令（放项目根）或全局指令（`~/.codex/AGENTS.md`）即自动生效。内容含 4 个工具清单、写入/检索纪律与硬约束，已按源码逐字核对，纯净无冗余。
+> **给 Codex 的提示词**：[`Agent 规则`](../reference/agent-policy.md) 可放到项目根目录或作为 `~/.codex/AGENTS.md` 使用。当前入口包含 11 个工具、检索纪律与安全约束。
 
 如需启用引擎（有 Key/订阅后）：
 ```bash
@@ -41,7 +41,7 @@ bash setup.sh --with-engines          # 拉起 Hindsight
 
 ## 三个核心问题，这样解决
 
-**① 功能重叠** → 五工具按大脑分区严格分工，一条记忆按类型只投给需要的少数引擎，绝不广播。详见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+**① 功能重叠** → 五工具按大脑分区严格分工，一条记忆按类型只投给需要的少数引擎，绝不广播。详见 [架构设计](design.md)。
 
 **② 噪音污染** → 六道防线：写入门控 → 语义去重 → 分层路由 → 冲突消解（supersede 审计链）→ 陈旧衰减 → RRF 检索融合。
 
@@ -64,9 +64,9 @@ bash setup.sh --with-engines          # 拉起 Hindsight
 
 ## 目录
 
-- `AGENTS.md` — **给 Codex 的提示词**（本次交付，拷贝即用，内置防噪音纪律）
-- `PRINCIPLES.md` — **实现原理详解**（细致易懂，含数学公式与真实计算，想深入理解先看这个）
-- `ARCHITECTURE.md` — 架构与降噪机制总览
+- [`../reference/agent-policy.md`](../reference/agent-policy.md) — 给 Codex 的提示词与防噪音纪律
+- [`implementation-principles.md`](implementation-principles.md) — 实现原理详解
+- [`design.md`](design.md) — 架构与降噪机制总览
 - `orchestrator/` — 中枢源代码
 - `config/` — Codex MCP 配置模板
 - `docker/` — 五工具隔离部署 Compose

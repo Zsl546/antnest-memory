@@ -16,6 +16,25 @@ New-Item -ItemType Directory -Path $SnapshotDir -Force | Out-Null
 
 $manifestPath = Join-Path $SnapshotDir 'manifest.sha256'
 $statePath = Join-Path $SnapshotDir 'SNAPSHOT.json'
+$readmePath = Join-Path $SnapshotDir 'README.md'
+$version = (Get-Content -LiteralPath (Join-Path $PackageRoot 'VERSION') -Raw -Encoding UTF8).Trim()
+$generatedAtUtc = [DateTime]::UtcNow.ToString('o')
+$readmeText = @"
+# 年轮快照 $SnapshotId
+
+- 版本：``$version``
+- 生成时间（UTC）：``$generatedAtUtc``
+- 机器清单：``manifest.sha256``
+- 状态数据：``SNAPSHOT.json``
+
+本说明与同目录清单由 ``scripts/New-SnapshotManifest.ps1`` 生成，用于记录发布时的仓库完整性。
+"@
+[System.IO.File]::WriteAllText(
+    $readmePath,
+    $readmeText.Replace("`r`n", "`n") + "`n",
+    (New-Object System.Text.UTF8Encoding($false))
+)
+
 $excludeRoots = @('.git', 'dist', 'app\data', 'app\logs', 'app\.venv', 'app\.venvs',
                   'app\.memos', 'app\obsidian-vault', 'service\logs', 'service\pids',
                   'service\backups')
@@ -62,11 +81,10 @@ $manifestText = [string]::Join("`n", [string[]]$lines) + "`n"
     (New-Object System.Text.UTF8Encoding($false))
 )
 
-$version = (Get-Content -LiteralPath (Join-Path $PackageRoot 'VERSION') -Raw -Encoding UTF8).Trim()
 $state = [ordered]@{
     snapshotId = $SnapshotId
     version = $version
-    generatedAtUtc = [DateTime]::UtcNow.ToString('o')
+    generatedAtUtc = $generatedAtUtc
     fileCount = @($entries).Count
     totalBytes = [long](($entries | Measure-Object Bytes -Sum).Sum)
     excludedRuntimeData = @(

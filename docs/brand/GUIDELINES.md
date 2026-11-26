@@ -12,10 +12,10 @@
 
 品牌图形继续使用黑白极简线条大脑，中央小圆点表示总脑与裁决枢轴。
 
-- 主标识：[`docs/brand/treering-mark.svg`](docs/brand/treering-mark.svg)
-- 1024×1024 PNG：[`docs/brand/treering-mark-1024.png`](docs/brand/treering-mark-1024.png)
-- GitHub 社交预览：[`docs/brand/treering-github-social-preview.png`](docs/brand/treering-github-social-preview.png)
-- 完整使用规范：[`docs/brand/README.md`](docs/brand/README.md)
+- 主标识：[`treering-mark.svg`](treering-mark.svg)
+- 1024×1024 PNG：[`treering-mark-1024.png`](treering-mark-1024.png)
+- GitHub 社交预览：[`treering-github-social-preview.png`](treering-github-social-preview.png)
+- 视觉资产说明：[`README.md`](README.md)
 
 主色只使用黑色 `#0A0A0A` 与白色 `#FFFFFF`。该图形是当前品牌标记，尚未进行商标显著性检索或正式注册。
 

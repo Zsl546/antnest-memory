@@ -2,15 +2,21 @@ name: release
 
 on:
   push:
-    branches: [main]
+    tags:
+      - "v*"
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,6 +27,12 @@ jobs:
         shell: pwsh
         run: |
           $v = (Get-Content VERSION -Raw).Trim()
+          if ($env:GITHUB_REF -like 'refs/tags/*') {
+            $tag = $env:GITHUB_REF -replace '^refs/tags/', ''
+            if ($tag -ne "v$v") {
+              throw "标签 $tag 与 VERSION v$v 不一致。"
+            }
+          }
           "version=$v" >> $env:GITHUB_OUTPUT
       - name: Build and validate
         shell: pwsh
@@ -30,7 +42,7 @@ jobs:
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: TreeRing Memory v${{ steps.version.outputs.version }}
-          body_path: release-notes/v${{ steps.version.outputs.version }}.md
+          body_path: docs/releases/notes/v${{ steps.version.outputs.version }}.md
           files: |
             dist/*.zip
             dist/SHA256SUMS.txt

@@ -13,6 +13,9 @@ $PackageRoot = [System.IO.Path]::GetFullPath($PackageRoot)
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $PackageRoot 'dist' }
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 
+$global:LASTEXITCODE = 0
+& (Join-Path $PSScriptRoot 'Test-Branding.ps1')
+if ($LASTEXITCODE -ne 0) { throw '品牌与目录契约检查失败。' }
 & (Join-Path $PSScriptRoot 'New-SnapshotManifest.ps1') -PackageRoot $PackageRoot
 & (Join-Path $PSScriptRoot 'Test-Package.ps1') -PackageRoot $PackageRoot
 if ($LASTEXITCODE -ne 0) { throw '发布前验证失败。' }

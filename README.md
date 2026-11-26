@@ -4,9 +4,18 @@
 
 # TreeRing Memory
 
-本仓库是 **年轮** 的**源代码、文档、验证资产和 Windows 一键安装器**快照。版本：`1.1.3`。
+本仓库是 **年轮** 的源代码、文档、验证资产和 Windows 一键安装器。版本：`1.2.0`。
 
 它不是个人记忆数据的备份：业务数据库、黑曜石投影、日志、缓存、备份和密钥不进入仓库。
+
+## 从哪里开始
+
+- 首次安装：[安装与升级](docs/operations/INSTALL.md)
+- 使用说明：[完整使用文档](docs/getting-started/usage.md)
+- 架构说明：[系统架构](docs/architecture/README.md)
+- 文档总览：[文档中心](docs/README.md)
+- 变更记录：[CHANGELOG.md](CHANGELOG.md)
+- 参与开发：[CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## 名称与兼容性
 
@@ -19,7 +28,7 @@
 
 ## 当前结构快照
 
-![年轮结构分层图](docs/root/年轮-全量落地结构分层图-2026-11-26-2253.png)
+![年轮结构分层图](docs/architecture/diagrams/six-layer-structure-2026-11-26-2253.png)
 
 图片记录时间为 2026-11-26 22:53，展示当时的总大脑、环境脑、功能脑、守护层、五引擎、存储层和 Codex 接入关系。图中运行数据是时间点快照，实时状态应以 `neuro_status` 和 `neuro_guard_status` 为准。
 
@@ -27,9 +36,9 @@
 
 Windows 10/11 x64：
 
-1. 从 GitHub Release 下载 `treering-memory-v1.1.3.zip`，或下载仓库 ZIP。
+1. 从 GitHub Release 下载 `treering-memory-v1.2.0.zip`，或下载仓库 ZIP。
 2. 解压到普通目录，不要直接在 ZIP 内运行。
-3. 双击 `Install-TreeRing.cmd`。旧版安装入口仅保留为兼容别名。
+3. 双击仓库根目录的 `Install-TreeRing.cmd`。
 4. 同意 UAC；安装器会创建隔离环境、安装锁定依赖、准备 Neo4j/Qdrant、注册常驻服务并合并 Codex MCP 配置。
 5. 重启 Codex，确认可见 11 个 `neuro_*` 工具。
 
@@ -85,17 +94,31 @@ pwsh -File .\installer\scripts\Install-NeuroBrain.ps1 `
 ## 目录
 
 ```text
-app/            记忆编排器、配置、部署脚本、演示与测试资产
-service/        常驻服务、MCP 桥接、验证和恢复脚本
-installer/      Windows 一键安装与卸载逻辑
-locks/          从本机已验证虚拟环境导出的依赖锁
-docs/           架构、设计、测试、运维和历史资料
-snapshots/      版本快照说明与 SHA-256 清单
-scripts/        测试、构建、快照清单生成脚本
-.github/        CI 与自动发布工作流
+.
+├─ app/                记忆编排器、配置、演示与验证资产
+├─ service/            常驻服务、MCP 桥接、验证与恢复
+├─ installer/          Windows 安装与卸载逻辑
+├─ locks/              已验证环境的依赖锁
+├─ scripts/            构建、发布、快照与质量检查
+├─ docs/
+│  ├─ getting-started/ 安装后的使用与 Windows 快速开始
+│  ├─ architecture/    架构、实现原理与结构图
+│  ├─ operations/      安装、备份、网络边界与故障排查
+│  ├─ reference/       Agent 规则、存储与知识库参考
+│  ├─ design/          原始设计文档
+│  ├─ testing/         测试报告与实现记录
+│  ├─ releases/        发布说明与打包流程
+│  ├─ history/         历史交付报告与旧品牌资料
+│  ├─ brand/           品牌规范与视觉资产
+│  └─ wiki/            按主题组织的知识 Wiki
+├─ snapshots/          不可变快照清单与说明
+├─ compat/             旧入口兼容归档
+├─ .github/            CI、Release、Issue 与 PR 模板
+├─ Install-TreeRing.cmd
+└─ Uninstall-TreeRing.cmd
 ```
 
-品牌命名与兼容边界见 `BRANDING.md`。
+品牌命名与兼容边界见 [品牌规范](docs/brand/GUIDELINES.md)。旧启动器已移入 [兼容归档](compat/README.md)，根目录只保留当前正式入口。
 
 ## 安全与隐私
 

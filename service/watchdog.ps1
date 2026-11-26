@@ -4,7 +4,7 @@ param([switch]$Daemon)
 $ErrorActionPreference = 'Continue'
 $configPath = Join-Path $PSScriptRoot 'config.ps1'
 if (-not (Test-Path -LiteralPath $configPath)) {
-    throw "缺少 service\\config.ps1；请先运行 installer\\Install-NeuroBrain.cmd。"
+    throw "缺少 service\\config.ps1；请先运行仓库根目录的 Install-TreeRing.cmd。"
 }
 . $configPath
 

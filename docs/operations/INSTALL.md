@@ -8,7 +8,7 @@
 
 ## 安装
 
-双击 `Install-TreeRing.cmd`。安装器会显示“年轮（TreeRing Memory）”品牌，并请求管理员权限以注册计划任务。旧版 `Install-NeuroBrain.cmd` 仍保留用于兼容。
+双击仓库根目录的 `Install-TreeRing.cmd`。安装器会显示“年轮（TreeRing Memory）”品牌，并请求管理员权限以注册计划任务。旧启动器已移入 `compat/legacy-launchers/`，仅用于兼容，不是正式入口。
 
 安装步骤：
 

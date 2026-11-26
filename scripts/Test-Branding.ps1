@@ -30,22 +30,22 @@ function Read-RequiredText([string]$RelativePath) {
 }
 
 $version = (Read-RequiredText 'VERSION').Trim()
-if ($version -eq '1.1.3') {
-    Add-Pass '版本号已升级到 1.1.3'
+if ($version -eq '1.2.0') {
+    Add-Pass '版本号已升级到 1.2.0'
 } else {
-    Add-Failure "版本号应为 1.1.3，实际为：$version"
+    Add-Failure "版本号应为 1.2.0，实际为：$version"
 }
 
-$branding = Read-RequiredText 'BRANDING.md'
+$branding = Read-RequiredText 'docs\brand\GUIDELINES.md'
 if ($branding -match '(?m)^- 中文正式名：\*\*年轮\*\*\s*$') {
     Add-Pass '中文正式名只使用“年轮”'
 } else {
-    Add-Failure 'BRANDING.md 未将中文正式名固定为“年轮”'
+    Add-Failure '品牌规范未将中文正式名固定为“年轮”'
 }
 if ($branding -match '(?m)^- 英文正式名：`TreeRing Memory`\s*$') {
     Add-Pass '英文正式名为 TreeRing Memory'
 } else {
-    Add-Failure 'BRANDING.md 未将英文正式名固定为 TreeRing Memory'
+    Add-Failure '品牌规范未将英文正式名固定为 TreeRing Memory'
 }
 
 $readme = Read-RequiredText 'README.md'
@@ -56,14 +56,14 @@ if ($readme -match '(?m)^# TreeRing Memory\s*$') {
 }
 
 $currentFiles = @(
-    'BRANDING.md',
+    'docs\brand\GUIDELINES.md',
     'README.md',
-    'docs\root\README.md',
+    'docs\architecture\overview.md',
     'docs\operations\INSTALL.md',
-    'docs\release\PACKAGING.md',
+    'docs\releases\PACKAGING.md',
     'service\README.md',
     'app\AGENTS.md',
-    'docs\root\AGENTS.md',
+    'docs\reference\agent-policy.md',
     'installer\scripts\Install-NeuroBrain.ps1'
 )
 foreach ($relative in $currentFiles) {
@@ -84,7 +84,7 @@ if (-not ($failures | Where-Object {
 $required = @(
     'Install-TreeRing.cmd',
     'Uninstall-TreeRing.cmd',
-    'release-notes\v1.1.3.md',
+    'docs\releases\notes\v1.2.0.md',
     'docs\brand\treering-mark.svg',
     'docs\brand\treering-mark-1024.png',
     'docs\brand\treering-github-social-preview.svg',
@@ -94,6 +94,21 @@ foreach ($relative in $required) {
     if (-not (Test-Path -LiteralPath (Join-Path $PackageRoot $relative))) {
         Add-Failure "缺少新品牌资产：$relative"
     }
+}
+
+$retiredRootLaunchers = @(
+    'Install-NeuroBrain.cmd',
+    'Uninstall-NeuroBrain.cmd',
+    'Install-ZhiShu.cmd',
+    'Uninstall-ZhiShu.cmd'
+)
+foreach ($relative in $retiredRootLaunchers) {
+    if (Test-Path -LiteralPath (Join-Path $PackageRoot $relative)) {
+        Add-Failure "旧启动器仍位于根目录：$relative"
+    }
+}
+if (-not ($failures | Where-Object { $_ -like '旧启动器仍位于根目录*' })) {
+    Add-Pass '根目录只保留当前正式启动器'
 }
 
 $build = Read-RequiredText 'scripts\Build-Release.ps1'

@@ -1,5 +1,14 @@
 # 变更记录
 
+## 1.2.0 · 2026-11-27
+
+- 根目录只保留当前正式安装与卸载入口，旧启动器归档到 `compat/legacy-launchers/`。
+- 将 `docs/root/` 拆分为 `getting-started`、`architecture`、`operations`、`reference` 和 `history`。
+- 将历史交付报告、旧品牌全文、发布说明和快照说明分别归入稳定目录。
+- 删除与正式结构图哈希完全相同的重复图片。
+- 新增贡献指南、支持说明、行为规范、Issue 模板、PR 模板和 CODEOWNERS。
+- `neuro-brain`、`neuro_*`、`NeuroBrainWatchdog`、`NEURO_*`、数据库、端口和运行数据路径保持不变。
+
 ## 1.1.3 · 2026-11-27
 
 - 中文正式名改为“年轮”，不再附加“记忆”“系统”等后缀。
