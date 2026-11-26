@@ -30,10 +30,10 @@ function Read-RequiredText([string]$RelativePath) {
 }
 
 $version = (Read-RequiredText 'VERSION').Trim()
-if ($version -eq '1.2.0') {
-    Add-Pass '版本号已升级到 1.2.0'
+if ($version -eq '1.2.1') {
+    Add-Pass '版本号已升级到 1.2.1'
 } else {
-    Add-Failure "版本号应为 1.2.0，实际为：$version"
+    Add-Failure "版本号应为 1.2.1，实际为：$version"
 }
 
 $branding = Read-RequiredText 'docs\brand\GUIDELINES.md'

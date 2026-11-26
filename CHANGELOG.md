@@ -1,5 +1,10 @@
 # 变更记录
 
+## 1.2.1 · 2026-11-27 · 维护补充
+
+- CI 与 Release 工作流升级到 `actions/checkout@v7`、`actions/setup-python@v7` 和 `softprops/action-gh-release@v3`。
+- 启用 Dependabot 每周检查 GitHub Actions 依赖。
+
 ## 1.2.0 · 2026-11-27
 
 - 根目录只保留当前正式安装与卸载入口，旧启动器归档到 `compat/legacy-launchers/`。
