@@ -1,16 +1,25 @@
-# Neuro-Brain 本地记忆系统
+# 知枢记忆（ZhiShu Memory）
 
-本仓库是 ZSL 本地 Codex 长期记忆系统的**源代码、文档、验证资产和 Windows 一键安装器**快照。版本：`1.0.1`。
+本仓库是 **知枢记忆** 的**源代码、文档、验证资产和 Windows 一键安装器**快照。版本：`1.1.0`。
 
 它不是个人记忆数据的备份：业务数据库、黑曜石投影、日志、缓存、备份和密钥不进入仓库。
+
+## 名称与兼容性
+
+- 正式名称：**知枢记忆**
+- 简称：**知枢**
+- 英文标识：`ZhiShu Memory`
+- 工程标识：`neuro-brain`、`NeuroBrain`、`NeuroBrainWatchdog` 和 `neuro_*` MCP 工具名继续保持不变
+
+工程标识承载现有数据库路径、服务端口、计划任务和 Codex 配置。此次品牌统一只调整用户可见名称，不迁移数据，也不改变运行协议。
 
 ## 一键安装
 
 Windows 10/11 x64：
 
-1. 从 GitHub Release 下载 `neuro-brain-memory-system-v1.0.1.zip`，或下载仓库 ZIP。
+1. 从 GitHub Release 下载 `zhishu-memory-v1.1.0.zip`，或下载仓库 ZIP。
 2. 解压到普通目录，不要直接在 ZIP 内运行。
-3. 双击 `Install-NeuroBrain.cmd`。
+3. 双击 `Install-ZhiShu.cmd`。旧版 `Install-NeuroBrain.cmd` 继续保留为兼容入口。
 4. 同意 UAC；安装器会创建隔离环境、安装锁定依赖、准备 Neo4j/Qdrant、注册常驻服务并合并 Codex MCP 配置。
 5. 重启 Codex，确认可见 11 个 `neuro_*` 工具。
 
@@ -76,6 +85,8 @@ scripts/        测试、构建、快照清单生成脚本
 .github/        CI 与自动发布工作流
 ```
 
+品牌命名与兼容边界见 `BRANDING.md`。
+
 ## 安全与隐私
 
 - 不提交真实记忆数据库或黑曜石投影。
@@ -94,7 +105,7 @@ scripts/        测试、构建、快照清单生成脚本
 卸载：
 
 ```powershell
-.\Uninstall-NeuroBrain.cmd
+.\Uninstall-ZhiShu.cmd
 ```
 
 默认只移除计划任务并停止服务，保留数据。彻底删除需要显式使用 `-PurgeInstallRoot`。

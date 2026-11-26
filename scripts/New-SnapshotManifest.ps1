@@ -52,12 +52,13 @@ $entries = foreach ($file in ($files | Sort-Object FullName)) {
     }
 }
 
-$lines = foreach ($entry in $entries) {
+$lines = @(foreach ($entry in $entries) {
     "$($entry.SHA256)  $($entry.Path)"
-}
-[System.IO.File]::WriteAllLines(
+})
+$manifestText = [string]::Join("`n", [string[]]$lines) + "`n"
+[System.IO.File]::WriteAllText(
     $manifestPath,
-    [string[]]$lines,
+    $manifestText,
     (New-Object System.Text.UTF8Encoding($false))
 )
 
@@ -74,9 +75,10 @@ $state = [ordered]@{
         'models', 'secrets'
     )
 }
+$stateJson = ($state | ConvertTo-Json -Depth 5).Replace("`r`n", "`n")
 [System.IO.File]::WriteAllText(
     $statePath,
-    ($state | ConvertTo-Json -Depth 5),
+    $stateJson,
     (New-Object System.Text.UTF8Encoding($false))
 )
 

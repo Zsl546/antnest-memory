@@ -18,7 +18,7 @@ pwsh -File .\scripts\Build-Release.ps1
 
 输出：
 
-- `dist/neuro-brain-memory-system-v<VERSION>.zip`
+- `dist/zhishu-memory-v<VERSION>.zip`
 - `dist/SHA256SUMS.txt`
 
 ## GitHub Release

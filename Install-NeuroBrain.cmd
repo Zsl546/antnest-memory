@@ -10,9 +10,9 @@ if %errorlevel%==0 (
 set "EXIT_CODE=%errorlevel%"
 echo.
 if "%EXIT_CODE%"=="0" (
-  echo Installation completed. Review the messages above.
+  echo Zhishu Memory installation completed. Review the messages above.
 ) else (
-  echo Installation failed with exit code %EXIT_CODE%.
+  echo Zhishu Memory installation failed with exit code %EXIT_CODE%.
 )
 pause
 exit /b %EXIT_CODE%

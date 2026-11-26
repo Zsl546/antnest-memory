@@ -16,7 +16,7 @@ $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 if ($LASTEXITCODE -ne 0) { throw '发布前验证失败。' }
 
 $version = (Get-Content -LiteralPath (Join-Path $PackageRoot 'VERSION') -Raw -Encoding UTF8).Trim()
-$packageName = "neuro-brain-memory-system-v$version"
+$packageName = "zhishu-memory-v$version"
 $zipPath = Join-Path $OutputDirectory ($packageName + '.zip')
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }

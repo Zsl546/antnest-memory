@@ -1,6 +1,6 @@
-# Neuro-Brain 本地常驻服务（独立于 WorkBuddy）
+# 知枢记忆 · 本地常驻服务（独立于 WorkBuddy）
 
-本目录是 **OS 级本地编排层**，不依赖 WorkBuddy 会话、后台任务或任何聊天窗口。
+本目录是 **知枢记忆的 OS 级本地编排层**，不依赖 WorkBuddy 会话、后台任务或任何聊天窗口。
 服务由 Windows 计划任务常驻托管，Codex 通过 MCP 启动器直接对接。
 
 ## 文件

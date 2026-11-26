@@ -191,6 +191,37 @@ class GuardianAC(unittest.TestCase):
                                brain=self.brain)
         return self.hub
 
+    def prod_guardian_snapshot(self):
+        """只核对生产库中的守护状态。
+
+        生产记忆库和知识库会由常驻服务持续写入，整目录哈希无法区分
+        “守护线程写污染”和“正常业务写入”。本测试的真实断言是：
+        guard_* 表与 op_state 中 guardian.* 键保持不变。
+        """
+        db = os.path.join(ROOT, "data", "memory.db")
+        if not os.path.exists(db):
+            return None
+        conn = sqlite3.connect(db)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA query_only=ON")
+            out = {}
+            for table in ("guard_call_log", "guard_incident", "guard_action_log"):
+                try:
+                    rows = conn.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall()
+                except sqlite3.OperationalError:
+                    rows = []
+                out[table] = [tuple(row) for row in rows]
+            out["guardian_op_state"] = [
+                tuple(row)
+                for row in conn.execute(
+                    "SELECT * FROM op_state WHERE key LIKE 'guardian.%' ORDER BY key"
+                ).fetchall()
+            ]
+            return out
+        finally:
+            conn.close()
+
     def ob(self, tool="neuro_status", args=None, latency_ms=5, outcome="ok",
            exc=None, source="runtime", hub=None):
         h = hub or self.hub
@@ -595,13 +626,12 @@ class GuardianAC(unittest.TestCase):
     # ================= G7 零污染 / 零回归（4）=================
 
     def test_AC_G7_1_prod_hash_stable(self):
-        from orchestrator.hardening.hardening_store import prod_dirs_snapshot
-        before = prod_dirs_snapshot()
+        before = self.prod_guardian_snapshot()
         self.new_hub(aux=True)
         for i in range(20):
             self.ob("neuro_status", {"i": i})
         self.hub.sample_signals()
-        gs.assert_no_prod_pollution(before)
+        self.assertEqual(self.prod_guardian_snapshot(), before)
 
     def test_AC_G7_2_fixed_clock(self):
         self.new_hub()
@@ -729,8 +759,7 @@ class GuardianAC(unittest.TestCase):
         self.assertLessEqual(threading.active_count(), base + 1)
 
     def test_AC_G8_6_thread_zero_pollution(self):
-        from orchestrator.hardening.hardening_store import prod_dirs_snapshot
-        before = prod_dirs_snapshot()
+        before = self.prod_guardian_snapshot()
         self.new_hub(aux=True)
         orig_urlopen = gcore.urllib.request.urlopen
         def no_net(*a, **k):
@@ -751,7 +780,7 @@ class GuardianAC(unittest.TestCase):
         self.hub._heartbeat_loop()
         keys = [r[0] for r in self.conn.execute("SELECT key FROM op_state").fetchall()]
         self.assertTrue(all(k.startswith("guardian.") for k in keys))
-        gs.assert_no_prod_pollution(before)
+        self.assertEqual(self.prod_guardian_snapshot(), before)
 
     def test_AC_G8_7_set_threshold_bounds(self):
         self.new_hub(aux=True)

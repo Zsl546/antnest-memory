@@ -24,10 +24,24 @@ sys.path.insert(0, ROOT)
 FIXED_TS = 1_700_000_000.0
 DAY = 86400.0
 
-# 【Windows 环境适配】裸 "bash" 会被 PATH 上的 System32\bash.exe（WSL 启动器）
-# 劫持，输出 UTF-16LE 提示而非脚本结果。用 shutil.which 解析出的 POSIX shell
-# 绝对路径，并给 stdout 加容错解码；PYTHONPATH 让 readiness 的 import 检查通过。
-_BASH = shutil.which("bash") or "bash"
+# 【Windows 环境适配】PATH 上的 System32\bash.exe 是 WSL 启动器，不是 Git Bash。
+# 优先使用真实 Git Bash 绝对路径，避免本地 WSL 代理配置把 shell 测试误判为失败。
+def _resolve_posix_shell() -> str:
+    candidates = [
+        r"C:\Program Files\Git\bin\bash.exe",
+        r"C:\Program Files\Git\usr\bin\bash.exe",
+        r"C:\Program Files (x86)\Git\bin\bash.exe",
+    ]
+    candidate = shutil.which("bash")
+    if candidate and not candidate.lower().endswith(r"\windows\system32\bash.exe"):
+        candidates.insert(0, candidate)
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return "bash"
+
+
+_BASH = _resolve_posix_shell()
 
 
 def _run_shell(script: str, *args: str, env_extra: dict | None = None):

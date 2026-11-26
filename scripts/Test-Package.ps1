@@ -22,6 +22,8 @@ $required = @(
     'VERSION',
     'README.md',
     'SECURITY.md',
+    'Install-ZhiShu.cmd',
+    'Uninstall-ZhiShu.cmd',
     'Install-NeuroBrain.cmd',
     'Uninstall-NeuroBrain.cmd',
     'app\pyproject.toml',

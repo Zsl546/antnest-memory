@@ -1,4 +1,4 @@
-# neuro-brain Windows 原生满血部署（零 Docker / 零虚拟化）
+# 知枢记忆 · Windows 原生部署（零 Docker / 零虚拟化）
 
 > **如实标注**：本套脚本在 **Linux 沙箱生成**，`.ps1` 本体**未在 Windows 实机运行**。
 > 已做的静态校验：PowerShell 语法结构与 5.1 兼容性人工复核；两个内嵌 Python 探针

@@ -1,7 +1,9 @@
-# 🧠 Neuro-Brain · 神经元大脑永久记忆系统
+# 🧠 知枢记忆 · 本地六层长期记忆系统
 
-**Hindsight + Obsidian + lore + lore-kb + MemOS** 五工具统一编排，解决多记忆系统并联时的**功能重叠**与**噪音污染**。
+**知枢记忆（ZhiShu Memory）** 把 **Hindsight + Obsidian + lore + lore-kb + MemOS** 五工具统一编排，解决多记忆系统并联时的**功能重叠**与**噪音污染**。
 核心是一个 `Neuro-Orchestrator` 中枢：Codex 只面对一个记忆入口，去重/门控/降噪/分层/融合全部在内部完成。
+
+> 对外名称统一为“知枢记忆”；`neuro-brain`、`NeuroBrain` 等工程标识保持兼容，用于既有数据库、端口、计划任务和 MCP 配置。
 
 > ✅ **无 LLM Key 即可完整运行**——门控、去重、衰减、融合、永久存储、Obsidian 投影全部不依赖 LLM。
 

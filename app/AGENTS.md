@@ -1,8 +1,8 @@
-# 神经元大脑 · Codex 记忆指令
+# 知枢记忆 · Codex 记忆指令
 
 ## 这套系统是什么
 
-你正在使用一个统一编排的长期记忆系统（Neuro-Orchestrator）。Hindsight、lore、MemOS、lore-kb、Obsidian 五个引擎已被封装成一个中枢。你**只与中枢对话**：去重、质量门控、分层路由、冲突消解、时间衰减、检索融合都在中枢内部完成。你的职责是遵守下面的纪律，不要绕过它。
+你正在使用“知枢记忆”（ZhiShu Memory）——一个统一编排的长期记忆系统（Neuro-Orchestrator）。Hindsight、lore、MemOS、lore-kb、Obsidian 五个引擎已被封装成一个中枢。你**只与中枢对话**：去重、质量门控、分层路由、冲突消解、时间衰减、检索融合都在中枢内部完成。你的职责是遵守下面的纪律，不要绕过它。
 
 > 接入前提（使用者读）：将 `config/codex-config.generated.toml` 中的 `[mcp_servers.neuro-brain]` 段合并进 `~/.codex/config.toml`；本文件作为 `AGENTS.md` 放在项目根目录（或 `~/.codex/AGENTS.md` 作全局指令）即自动生效。
 

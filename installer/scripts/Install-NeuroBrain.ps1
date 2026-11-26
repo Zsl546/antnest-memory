@@ -103,12 +103,12 @@ function Invoke-Download([string]$Uri, [string]$OutFile) {
     $ProgressPreference = 'SilentlyContinue'
     try {
         Invoke-WebRequest -Uri $Uri -OutFile $OutFile -UseBasicParsing `
-            -Headers @{ 'User-Agent' = "NeuroBrainInstaller/$Version" } -TimeoutSec 300
+            -Headers @{ 'User-Agent' = "ZhiShuMemoryInstaller/$Version" } -TimeoutSec 300
     } catch {
         $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
         if (-not $curl) { throw }
         & $curl.Source -L --fail --retry 3 --connect-timeout 30 `
-            -A "NeuroBrainInstaller/$Version" -o $OutFile $Uri
+            -A "ZhiShuMemoryInstaller/$Version" -o $OutFile $Uri
         if ($LASTEXITCODE -ne 0) { throw "下载失败：$Uri" }
     } finally {
         $ProgressPreference = $oldProgress
@@ -660,7 +660,7 @@ $logFile = Join-Path $LogRoot "install-$([DateTime]::Now.ToString('yyyyMMdd-HHmm
 Start-Transcript -Path $logFile -Append | Out-Null
 
 try {
-    Write-Host "Neuro-Brain Memory System $Version" -ForegroundColor Magenta
+    Write-Host "知枢记忆（ZhiShu Memory）$Version" -ForegroundColor Magenta
     Write-Host "安装目录：$InstallRoot"
     Write-Host "日志：$logFile"
     Test-PackageLayout
