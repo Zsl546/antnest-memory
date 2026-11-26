@@ -1,15 +1,15 @@
 <svg width="1280" height="640" viewBox="0 0 1280 640" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
-  <title id="title">知枢记忆 GitHub 社交预览</title>
-  <desc id="desc">白底黑白极简线条大脑标识，配知枢记忆标准名称与品牌宣传语。</desc>
+  <title id="title">年轮 GitHub 社交预览</title>
+  <desc id="desc">白底黑白极简线条大脑标识，配年轮标准名称与品牌宣传语。</desc>
   <rect width="1280" height="640" fill="#FFFFFF"/>
   <circle cx="1166" cy="82" r="154" stroke="#0A0A0A" stroke-opacity="0.12" stroke-width="2"/>
   <circle cx="1166" cy="82" r="104" stroke="#0A0A0A" stroke-opacity="0.1" stroke-width="1.5" stroke-dasharray="3 13"/>
 
-  <image href="zhishu-mark.svg" x="62" y="104" width="432" height="432"/>
+  <image href="treering-mark.svg" x="62" y="104" width="432" height="432"/>
 
   <text x="566" y="184" fill="#0A0A0A" font-family="Arial, sans-serif" font-size="20" font-weight="700" letter-spacing="4">LOCAL-FIRST AI MEMORY</text>
-  <text x="560" y="288" fill="#0A0A0A" font-family="Microsoft YaHei, Noto Sans SC, PingFang SC, sans-serif" font-size="82" font-weight="700" letter-spacing="2">知枢记忆</text>
-  <text x="564" y="340" fill="#0A0A0A" font-family="Arial, sans-serif" font-size="30" font-weight="600" letter-spacing="3">ZHISHU MEMORY</text>
+  <text x="560" y="288" fill="#0A0A0A" font-family="Microsoft YaHei, Noto Sans SC, PingFang SC, sans-serif" font-size="100" font-weight="700" letter-spacing="4">年轮</text>
+  <text x="564" y="340" fill="#0A0A0A" font-family="Arial, sans-serif" font-size="30" font-weight="600" letter-spacing="2">TreeRing Memory</text>
 
   <path d="M566 371H1154" stroke="#0A0A0A" stroke-width="2"/>
 

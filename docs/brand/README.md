@@ -1,8 +1,8 @@
-# 知枢记忆视觉标识
+# 年轮
 
 ## 设计含义
 
-标志名为“黑白脑枢”：
+品牌标记为“黑白脑纹”：
 
 - 左右半球以连续单线构成，代表长期记忆与跨项目知识；
 - 中央留出清晰的纵向记忆缝，小圆点表示总脑与裁决枢轴；
@@ -13,11 +13,11 @@
 
 | 文件 | 用途 |
 |---|---|
-| `zhishu-mark.svg` | GitHub 首页、文档和仓库头像主标识 |
-| `zhishu-mark-1024.png` | GitHub 社交预览、仓库介绍和平台头像 |
-| `zhishu-github-social-preview.png` | GitHub 仓库社交预览，标准尺寸 1280×640 |
-| `zhishu-mark-mono-light.svg` | 深色背景上的单色反白版本 |
-| `zhishu-mark-mono-dark.svg` | 白色或浅色背景上的单色版本 |
+| `treering-mark.svg` | GitHub 首页、文档和仓库头像主标识 |
+| `treering-mark-1024.png` | GitHub 社交预览、仓库介绍和平台头像 |
+| `treering-github-social-preview.png` | GitHub 仓库社交预览，标准尺寸 1280×640 |
+| `treering-mark-mono-light.svg` | 深色背景上的单色反白版本 |
+| `treering-mark-mono-dark.svg` | 白色或浅色背景上的单色版本 |
 
 ## 色彩
 
@@ -32,8 +32,8 @@
 - GitHub 头像和仓库入口建议使用 1024×1024 PNG；
 - 小尺寸场景优先使用无文字图形，不叠加标语；
 - 不得拉伸、倾斜、增加渐变、改变中枢圆点位置或使用复杂阴影；
-- 单色印刷使用 `zhishu-mark-mono-light.svg` 或 `zhishu-mark-mono-dark.svg`。
+- 单色印刷使用 `treering-mark-mono-light.svg` 或 `treering-mark-mono-dark.svg`。
 
 ## 状态说明
 
-这是知枢记忆当前使用的品牌视觉标识，尚未进行商标显著性检索或提交正式商标注册。这里的“商标”指品牌标记，不代表已获准注册。
+这是年轮当前使用的品牌视觉标识，尚未进行商标显著性检索或提交正式商标注册。这里的“商标”指品牌标记，不代表已获准注册。

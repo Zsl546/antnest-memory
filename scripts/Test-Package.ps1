@@ -3,6 +3,8 @@ param(
     [string]$PackageRoot = ''
 )
 
+# 校验年轮发布包的必需文件、运行时污染、脚本语法、敏感信息和快照哈希。
+# 旧品牌入口仅作为向后兼容文件检查，不再作为当前安装入口。
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (-not $PackageRoot) { $PackageRoot = Split-Path -Parent $PSScriptRoot }
@@ -22,6 +24,8 @@ $required = @(
     'VERSION',
     'README.md',
     'SECURITY.md',
+    'Install-TreeRing.cmd',
+    'Uninstall-TreeRing.cmd',
     'Install-ZhiShu.cmd',
     'Uninstall-ZhiShu.cmd',
     'Install-NeuroBrain.cmd',

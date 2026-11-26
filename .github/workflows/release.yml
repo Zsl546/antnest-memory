@@ -29,7 +29,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.version }}
-          name: 知枢记忆（ZhiShu Memory）v${{ steps.version.outputs.version }}
+          name: TreeRing Memory v${{ steps.version.outputs.version }}
           body_path: release-notes/v${{ steps.version.outputs.version }}.md
           files: |
             dist/*.zip

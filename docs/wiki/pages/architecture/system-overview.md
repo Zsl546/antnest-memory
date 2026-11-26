@@ -1,15 +1,15 @@
 ---
-title: 知枢记忆系统总览
+title: 年轮总览
 topic: architecture
 entity_type: 架构
-aliases: [系统总览, Neuro-Orchestrator 编排器, 知枢记忆, ZhiShu Memory]
+aliases: [系统总览, Neuro-Orchestrator 编排器, 年轮, TreeRing Memory]
 sources: [raw/ARCHITECTURE.md, raw/神经元大脑-融合统一完整文档.md]
 schema_version: v2
 ---
-# 知枢记忆系统总览
+# 年轮总览
 
 ## 摘要
-"知枢记忆"（ZhiShu Memory，工程标识 `neuro-brain`）用一个中枢（Neuro-Orchestrator 编排器）把五个记忆工具串成带治理的流水线，让 Codex（AI 编程助手）只和中枢打交道。其目标是解决功能重叠、噪音污染、硬冲突三大问题，做到越用越准、越用越省 token（词元）。
+"年轮"（TreeRing Memory，工程标识 `neuro-brain`）用一个中枢（Neuro-Orchestrator 编排器）把五个记忆工具串成带治理的流水线，让 Codex（AI 编程助手）只和中枢打交道。其目标是解决功能重叠、噪音污染、硬冲突三大问题，做到越用越准、越用越省 token（词元）。
 
 ## 定义
 系统核心命题是：工具越多，功能重叠与噪音污染越严重，故不"并联"五个工具，而加一层中枢把它们变成一条有序流水线。架构表现为"一个中枢 + 五层分工"：中枢统一执行门控、去重、分类、路由、衰减、融合，再按类型把记忆按需投递给 1~2 个引擎，绝不广播。设计遵循四个支点（一个中枢、分层分工、六道降噪防线、纯加法扩展）与三条铁律（零改动、纯加法、数据平滑）。

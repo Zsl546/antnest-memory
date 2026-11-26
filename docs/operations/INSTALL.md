@@ -1,4 +1,4 @@
-# 知枢记忆 · 安装与升级
+# 年轮：安装与升级
 
 ## 前置条件
 
@@ -8,7 +8,7 @@
 
 ## 安装
 
-双击 `Install-ZhiShu.cmd`。安装器会显示“知枢记忆（ZhiShu Memory）”品牌，并请求管理员权限以注册计划任务。旧版 `Install-NeuroBrain.cmd` 仍保留用于兼容。
+双击 `Install-TreeRing.cmd`。安装器会显示“年轮（TreeRing Memory）”品牌，并请求管理员权限以注册计划任务。旧版 `Install-NeuroBrain.cmd` 仍保留用于兼容。
 
 安装步骤：
 

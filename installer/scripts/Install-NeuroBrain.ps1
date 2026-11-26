@@ -1,18 +1,30 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 [CmdletBinding()]
 param(
+    # 默认安装到兼容目录，品牌改名不迁移已有数据。
     [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA 'NeuroBrain'),
+    # 可复用本机已有的 Neo4j，避免重复下载。
     [string]$Neo4jHome = '',
+    # 可复用本机已有的 Qdrant 可执行文件。
     [string]$QdrantExe = '',
+    # 离线安装时提供的 Neo4j ZIP。
     [string]$Neo4jZipPath = '',
+    # 离线安装时提供的 Qdrant ZIP。
     [string]$QdrantZipPath = '',
+    # Python 包索引地址，可切换到镜像。
     [string]$PipIndexUrl = 'https://pypi.org/simple',
+    # 仅准备文件和环境，不注册 Windows 计划任务。
     [switch]$SkipServiceRegistration,
+    # 不修改 Codex MCP 配置。
     [switch]$SkipCodexConfig,
+    # 只执行只读环境校验。
     [switch]$ValidateOnly,
+    # 允许覆盖可重建文件，但运行时数据仍受保护。
     [switch]$Force
 )
 
+# 年轮 Windows 安装器：准备 Python、Java、Neo4j、Qdrant、模型、
+# 常驻服务和 Codex MCP 配置。默认保留已有业务数据。
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -103,12 +115,12 @@ function Invoke-Download([string]$Uri, [string]$OutFile) {
     $ProgressPreference = 'SilentlyContinue'
     try {
         Invoke-WebRequest -Uri $Uri -OutFile $OutFile -UseBasicParsing `
-            -Headers @{ 'User-Agent' = "ZhiShuMemoryInstaller/$Version" } -TimeoutSec 300
+            -Headers @{ 'User-Agent' = "TreeRingMemoryInstaller/$Version" } -TimeoutSec 300
     } catch {
         $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
         if (-not $curl) { throw }
         & $curl.Source -L --fail --retry 3 --connect-timeout 30 `
-            -A "ZhiShuMemoryInstaller/$Version" -o $OutFile $Uri
+            -A "TreeRingMemoryInstaller/$Version" -o $OutFile $Uri
         if ($LASTEXITCODE -ne 0) { throw "下载失败：$Uri" }
     } finally {
         $ProgressPreference = $oldProgress
@@ -660,7 +672,7 @@ $logFile = Join-Path $LogRoot "install-$([DateTime]::Now.ToString('yyyyMMdd-HHmm
 Start-Transcript -Path $logFile -Append | Out-Null
 
 try {
-    Write-Host "知枢记忆（ZhiShu Memory）$Version" -ForegroundColor Magenta
+    Write-Host "年轮（TreeRing Memory）$Version" -ForegroundColor Magenta
     Write-Host "安装目录：$InstallRoot"
     Write-Host "日志：$logFile"
     Test-PackageLayout

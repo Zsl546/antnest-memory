@@ -18,7 +18,7 @@ pwsh -File .\scripts\Build-Release.ps1
 
 输出：
 
-- `dist/zhishu-memory-v<VERSION>.zip`
+- `dist/treering-memory-v<VERSION>.zip`
 - `dist/SHA256SUMS.txt`
 
 ## GitHub Release
