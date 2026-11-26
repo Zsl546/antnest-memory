@@ -1,0 +1,19 @@
+{
+  "snapshotId": "2026-11-26-r2",
+  "version": "1.1.1",
+  "generatedAtUtc": "2026-11-26T15:41:21.1397450Z",
+  "fileCount": 327,
+  "totalBytes": 3645489,
+  "excludedRuntimeData": [
+    "app/data",
+    "app/obsidian-vault",
+    "app/.venv",
+    "app/.venvs",
+    "app/.memos",
+    "service/logs",
+    "service/pids",
+    "service/backups",
+    "models",
+    "secrets"
+  ]
+}
