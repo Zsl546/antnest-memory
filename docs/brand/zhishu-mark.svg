@@ -1,0 +1,31 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">知枢记忆品牌标识</title>
+  <desc id="desc">黑白极简线稿大脑，左右半球以连续曲线构成，中央小圆点代表枢轴。</desc>
+  <rect width="1024" height="1024" fill="#FFFFFF"/>
+  <circle cx="512" cy="512" r="418" stroke="#0A0A0A" stroke-width="9"/>
+
+  <g stroke="#0A0A0A" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M500 704C452 730 394 732 350 700C309 670 296 624 314 584C270 552 246 502 258 454C268 414 298 386 332 374C306 336 314 292 346 264C378 236 424 238 454 262C470 248 486 244 500 248" stroke-width="38"/>
+    <path d="M524 704C572 730 630 732 674 700C715 670 728 624 710 584C754 552 778 502 766 454C756 414 726 386 692 374C718 336 710 292 678 264C646 236 600 238 570 262C554 248 538 244 524 248" stroke-width="38"/>
+
+    <path d="M500 248C490 318 490 384 500 448C488 512 488 588 500 704" stroke-width="24"/>
+    <path d="M524 248C534 318 534 384 524 448C536 512 536 588 524 704" stroke-width="24"/>
+
+    <path d="M454 288C412 304 390 340 406 374" stroke-width="20"/>
+    <path d="M406 374C366 390 348 428 366 458" stroke-width="20"/>
+    <path d="M366 458C326 468 302 500 314 534" stroke-width="20"/>
+    <path d="M314 534C286 558 290 598 320 618" stroke-width="20"/>
+    <path d="M454 386C420 404 416 436 442 454" stroke-width="18"/>
+    <path d="M402 512C370 530 368 564 390 584" stroke-width="18"/>
+
+    <path d="M570 288C612 304 634 340 618 374" stroke-width="20"/>
+    <path d="M618 374C658 390 676 428 658 458" stroke-width="20"/>
+    <path d="M658 458C698 468 722 500 710 534" stroke-width="20"/>
+    <path d="M710 534C738 558 734 598 704 618" stroke-width="20"/>
+    <path d="M570 386C604 404 608 436 582 454" stroke-width="18"/>
+    <path d="M622 512C654 530 656 564 634 584" stroke-width="18"/>
+  </g>
+
+  <circle cx="512" cy="512" r="34" fill="#FFFFFF"/>
+  <circle cx="512" cy="512" r="15" fill="#0A0A0A"/>
+</svg>

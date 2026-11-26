@@ -9,6 +9,17 @@
 
 首次出现建议写作“知枢记忆（ZhiShu Memory）”，后续统一使用“知枢记忆”或“知枢”。
 
+## 视觉标识
+
+品牌标记名为“黑白脑枢”，以连续单线构成左右大脑半球，中央小圆点代表总脑与裁决枢轴。
+
+- 主标识：[`docs/brand/zhishu-mark.svg`](docs/brand/zhishu-mark.svg)
+- 1024×1024 PNG：[`docs/brand/zhishu-mark-1024.png`](docs/brand/zhishu-mark-1024.png)
+- GitHub 社交预览：[`docs/brand/zhishu-github-social-preview.png`](docs/brand/zhishu-github-social-preview.png)
+- 完整使用规范：[`docs/brand/README.md`](docs/brand/README.md)
+
+主色只使用黑色 `#0A0A0A` 与白色 `#FFFFFF`。该图形是当前品牌标记，尚未进行商标显著性检索或正式注册。
+
 ## 产品结构名称
 
 | 对象 | 统一名称 |

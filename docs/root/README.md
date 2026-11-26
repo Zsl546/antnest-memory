@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="../brand/zhishu-mark.svg" width="164" alt="知枢记忆黑白极简线条大脑标识">
+</p>
+
 # 🧠 知枢记忆 · 本地六层长期记忆系统
 
 **知枢记忆（ZhiShu Memory）** 把 **Hindsight + Obsidian + lore + lore-kb + MemOS** 五工具统一编排，解决多记忆系统并联时的**功能重叠**与**噪音污染**。

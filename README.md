@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/brand/zhishu-mark.svg" width="164" alt="知枢记忆黑白极简线条大脑标识">
+</p>
+
 # 知枢记忆（ZhiShu Memory）
 
 本仓库是 **知枢记忆** 的**源代码、文档、验证资产和 Windows 一键安装器**快照。版本：`1.1.0`。
