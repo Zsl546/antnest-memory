@@ -9,5 +9,6 @@
 - [v1.1.3](notes/v1.1.3.md)
 - [v1.2.0](notes/v1.2.0.md)
 - [v1.2.1](notes/v1.2.1.md)
+- [v1.2.2](notes/v1.2.2.md)
 
 发布包通过 GitHub Release 分发；仓库根目录只保留当前版本入口。

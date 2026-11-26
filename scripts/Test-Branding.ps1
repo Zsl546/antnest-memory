@@ -30,10 +30,10 @@ function Read-RequiredText([string]$RelativePath) {
 }
 
 $version = (Read-RequiredText 'VERSION').Trim()
-if ($version -eq '1.2.1') {
-    Add-Pass '版本号已升级到 1.2.1'
+if ($version -eq '1.2.2') {
+    Add-Pass '版本号已升级到 1.2.2'
 } else {
-    Add-Failure "版本号应为 1.2.1，实际为：$version"
+    Add-Failure "版本号应为 1.2.2，实际为：$version"
 }
 
 $branding = Read-RequiredText 'docs\brand\GUIDELINES.md'
@@ -53,6 +53,18 @@ if ($readme -match '(?m)^# TreeRing Memory\s*$') {
     Add-Pass 'README 使用英文正式名'
 } else {
     Add-Failure 'README 标题应为 TreeRing Memory'
+}
+
+$mark = Read-RequiredText 'docs\brand\treering-mark.svg'
+if ($mark -match '年轮品牌标识' -and $mark -match '<path ' -and $mark -notmatch '<text') {
+    Add-Pass '商标主体为路径化的“年轮”字标'
+} else {
+    Add-Failure '商标应为不依赖字体的“年轮”路径字标'
+}
+if ($mark -notmatch '黑白脑纹|线条大脑|大脑标识') {
+    Add-Pass '商标说明已移除旧大脑图形'
+} else {
+    Add-Failure '商标资产仍保留旧大脑图形说明'
 }
 
 $currentFiles = @(
@@ -84,7 +96,7 @@ if (-not ($failures | Where-Object {
 $required = @(
     'Install-TreeRing.cmd',
     'Uninstall-TreeRing.cmd',
-    'docs\releases\notes\v1.2.0.md',
+    'docs\releases\notes\v1.2.2.md',
     'docs\brand\treering-mark.svg',
     'docs\brand\treering-mark-1024.png',
     'docs\brand\treering-github-social-preview.svg',

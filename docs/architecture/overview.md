@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="../brand/treering-mark.svg" width="164" alt="年轮黑白极简线条大脑标识">
+  <img src="../brand/treering-mark.svg" width="164" alt="年轮品牌标识">
 </p>
 
 # 年轮
