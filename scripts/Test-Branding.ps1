@@ -30,10 +30,10 @@ function Read-RequiredText([string]$RelativePath) {
 }
 
 $version = (Read-RequiredText 'VERSION').Trim()
-if ($version -eq '1.2.2') {
-    Add-Pass '版本号已升级到 1.2.2'
+if ($version -eq '1.2.3') {
+    Add-Pass '版本号已升级到 1.2.3'
 } else {
-    Add-Failure "版本号应为 1.2.2，实际为：$version"
+    Add-Failure "版本号应为 1.2.3，实际为：$version"
 }
 
 $branding = Read-RequiredText 'docs\brand\GUIDELINES.md'
@@ -56,15 +56,23 @@ if ($readme -match '(?m)^# TreeRing Memory\s*$') {
 }
 
 $mark = Read-RequiredText 'docs\brand\treering-mark.svg'
-if ($mark -match '年轮品牌标识' -and $mark -match '<path ' -and $mark -notmatch '<text') {
-    Add-Pass '商标主体为路径化的“年轮”字标'
+$ringPathCount = ([regex]::Matches($mark, '<path ')).Count
+if ($mark -match '年轮品牌标识' -and $ringPathCount -ge 7 -and $mark -notmatch '<text|<image') {
+    Add-Pass '商标主体为无文字树木年轮线稿'
 } else {
-    Add-Failure '商标应为不依赖字体的“年轮”路径字标'
+    Add-Failure '商标应为至少 7 层、无可见文字的树木年轮路径'
 }
 if ($mark -notmatch '黑白脑纹|线条大脑|大脑标识') {
     Add-Pass '商标说明已移除旧大脑图形'
 } else {
     Add-Failure '商标资产仍保留旧大脑图形说明'
+}
+
+$preview = Read-RequiredText 'docs\brand\treering-github-social-preview.svg'
+if ($preview -notmatch '<text') {
+    Add-Pass 'GitHub 社交预览不含可见文字'
+} else {
+    Add-Failure 'GitHub 社交预览不应包含可见文字'
 }
 
 $currentFiles = @(
@@ -96,7 +104,7 @@ if (-not ($failures | Where-Object {
 $required = @(
     'Install-TreeRing.cmd',
     'Uninstall-TreeRing.cmd',
-    'docs\releases\notes\v1.2.2.md',
+    'docs\releases\notes\v1.2.3.md',
     'docs\brand\treering-mark.svg',
     'docs\brand\treering-mark-1024.png',
     'docs\brand\treering-github-social-preview.svg',

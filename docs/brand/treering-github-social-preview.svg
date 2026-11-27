@@ -1,31 +1,6 @@
 <svg width="1280" height="640" viewBox="0 0 1280 640" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
   <title id="title">年轮 GitHub 社交预览</title>
-  <desc id="desc">白底黑白极简“年轮”文字环标，配品牌标准名称与宣传语。</desc>
+  <desc id="desc">白底居中的无文字黑白极简树木年轮线条标识。</desc>
   <rect width="1280" height="640" fill="#FFFFFF"/>
-  <circle cx="1166" cy="82" r="154" stroke="#0A0A0A" stroke-opacity="0.12" stroke-width="2"/>
-  <circle cx="1166" cy="82" r="104" stroke="#0A0A0A" stroke-opacity="0.1" stroke-width="1.5" stroke-dasharray="3 13"/>
-
-  <image href="treering-mark.svg" x="62" y="104" width="432" height="432"/>
-
-  <text x="566" y="184" fill="#0A0A0A" font-family="Arial, sans-serif" font-size="20" font-weight="700" letter-spacing="4">LOCAL-FIRST AI MEMORY</text>
-  <text x="560" y="288" fill="#0A0A0A" font-family="Microsoft YaHei, Noto Sans SC, PingFang SC, sans-serif" font-size="100" font-weight="700" letter-spacing="4">年轮</text>
-  <text x="564" y="340" fill="#0A0A0A" font-family="Arial, sans-serif" font-size="30" font-weight="600" letter-spacing="2">TreeRing Memory</text>
-
-  <path d="M566 371H1154" stroke="#0A0A0A" stroke-width="2"/>
-
-  <text x="564" y="429" fill="#0A0A0A" font-family="Microsoft YaHei, Noto Sans SC, PingFang SC, sans-serif" font-size="28" font-weight="400">让记忆在本机生长</text>
-  <text x="564" y="474" fill="#0A0A0A" font-family="Microsoft YaHei, Noto Sans SC, PingFang SC, sans-serif" font-size="28" font-weight="400">让判断跨项目延续</text>
-
-  <g font-family="Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="2" fill="#0A0A0A">
-    <rect x="564" y="515" width="154" height="42" rx="21" fill="#FFFFFF" stroke="#0A0A0A" stroke-width="1.5"/>
-    <text x="641" y="543" text-anchor="middle">LOCAL-FIRST</text>
-    <rect x="732" y="515" width="160" height="42" rx="21" fill="#FFFFFF" stroke="#0A0A0A" stroke-width="1.5"/>
-    <text x="812" y="543" text-anchor="middle">AUDITABLE</text>
-    <rect x="906" y="515" width="166" height="42" rx="21" fill="#FFFFFF" stroke="#0A0A0A" stroke-width="1.5"/>
-    <text x="989" y="543" text-anchor="middle">SIX-LAYER</text>
-  </g>
-
-  <circle cx="1190" cy="576" r="8" fill="#0A0A0A"/>
-  <circle cx="1216" cy="576" r="5" stroke="#0A0A0A" stroke-width="2"/>
-  <circle cx="1235" cy="576" r="3" fill="#0A0A0A"/>
+  <image href="treering-mark.svg" x="360" y="40" width="560" height="560"/>
 </svg>
