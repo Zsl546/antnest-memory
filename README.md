@@ -4,7 +4,7 @@
 
 # TreeRing Memory
 
-本仓库是 **年轮** 的源代码、文档、验证资产和 Windows 一键安装器。版本：`1.2.3`。
+本仓库是 **年轮** 的源代码、文档、验证资产和 Windows 一键安装器。版本：`1.2.4`。
 
 它不是个人记忆数据的备份：业务数据库、黑曜石投影、日志、缓存、备份和密钥不进入仓库。
 
@@ -36,7 +36,7 @@
 
 Windows 10/11 x64：
 
-1. 从 GitHub Release 下载 `treering-memory-v1.2.3.zip`，或下载仓库 ZIP。
+1. 从 GitHub Release 下载 `treering-memory-v1.2.4.zip`，或下载仓库 ZIP。
 2. 解压到普通目录，不要直接在 ZIP 内运行。
 3. 双击仓库根目录的 `Install-TreeRing.cmd`。
 4. 同意 UAC；安装器会创建隔离环境、安装锁定依赖、准备 Neo4j/Qdrant、注册常驻服务并合并 Codex MCP 配置。

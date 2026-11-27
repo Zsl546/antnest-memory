@@ -30,10 +30,10 @@ function Read-RequiredText([string]$RelativePath) {
 }
 
 $version = (Read-RequiredText 'VERSION').Trim()
-if ($version -eq '1.2.3') {
-    Add-Pass '版本号已升级到 1.2.3'
+if ($version -eq '1.2.4') {
+    Add-Pass '版本号已升级到 1.2.4'
 } else {
-    Add-Failure "版本号应为 1.2.3，实际为：$version"
+    Add-Failure "版本号应为 1.2.4，实际为：$version"
 }
 
 $branding = Read-RequiredText 'docs\brand\GUIDELINES.md'
@@ -104,7 +104,7 @@ if (-not ($failures | Where-Object {
 $required = @(
     'Install-TreeRing.cmd',
     'Uninstall-TreeRing.cmd',
-    'docs\releases\notes\v1.2.3.md',
+    'docs\releases\notes\v1.2.4.md',
     'docs\brand\treering-mark.svg',
     'docs\brand\treering-mark-1024.png',
     'docs\brand\treering-github-social-preview.svg',
