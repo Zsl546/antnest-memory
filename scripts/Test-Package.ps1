@@ -1,9 +1,9 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [string]$PackageRoot = ''
 )
 
-# 校验年轮发布包的必需文件、目录分层、运行时污染、脚本语法、敏感信息和快照哈希。
+# 校验蚁巢发布包的必需文件、目录分层、运行时污染、脚本语法、敏感信息和快照哈希。
 # 根目录只允许当前安装入口；旧启动器必须留在 compat 兼容归档中。
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -27,12 +27,14 @@ $required = @(
     'CONTRIBUTING.md',
     'SUPPORT.md',
     'CODE_OF_CONDUCT.md',
-    'Install-TreeRing.cmd',
-    'Uninstall-TreeRing.cmd',
+    'Install-AntNest.cmd',
+    'Uninstall-AntNest.cmd',
     'compat\legacy-launchers\Install-ZhiShu.cmd',
     'compat\legacy-launchers\Uninstall-ZhiShu.cmd',
     'compat\legacy-launchers\Install-NeuroBrain.cmd',
     'compat\legacy-launchers\Uninstall-NeuroBrain.cmd',
+    'compat\legacy-launchers\Install-TreeRing.cmd',
+    'compat\legacy-launchers\Uninstall-TreeRing.cmd',
     'docs\README.md',
     'docs\getting-started\README.md',
     'docs\architecture\README.md',
@@ -49,8 +51,8 @@ $required = @(
     'locks\hindsight.requirements.txt',
     'locks\lore.requirements.txt',
     'locks\mos.requirements.txt',
-    'installer\scripts\Install-NeuroBrain.ps1',
-    'installer\scripts\Uninstall-NeuroBrain.ps1'
+    'installer\scripts\Install-AntNest.ps1',
+    'installer\scripts\Uninstall-AntNest.ps1'
 )
 foreach ($relative in $required) {
     if (-not (Test-Path -LiteralPath (Join-Path $PackageRoot $relative))) {
@@ -85,7 +87,9 @@ $retiredRootLaunchers = @(
     'Install-ZhiShu.cmd',
     'Uninstall-ZhiShu.cmd',
     'Install-NeuroBrain.cmd',
-    'Uninstall-NeuroBrain.cmd'
+    'Uninstall-NeuroBrain.cmd',
+    'Install-TreeRing.cmd',
+    'Uninstall-TreeRing.cmd'
 )
 foreach ($relative in $retiredRootLaunchers) {
     if (Test-Path -LiteralPath (Join-Path $PackageRoot $relative)) {
@@ -202,7 +206,7 @@ foreach ($file in $textFiles) {
 }
 if ($errors.Count -eq 0) { Add-Ok "敏感信息扫描通过：$($textFiles.Count) 个文本文件" }
 
-$validateScript = Join-Path $PackageRoot 'installer\scripts\Install-NeuroBrain.ps1'
+$validateScript = Join-Path $PackageRoot 'installer\scripts\Install-AntNest.ps1'
 & pwsh -NoProfile -ExecutionPolicy Bypass -File $validateScript -ValidateOnly
 if ($LASTEXITCODE -ne 0) { Add-Error '安装器只读校验失败' }
 else { Add-Ok '安装器只读校验通过' }

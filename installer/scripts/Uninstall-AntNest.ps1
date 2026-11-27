@@ -1,16 +1,20 @@
 ﻿#Requires -Version 5.1
 [CmdletBinding()]
 param(
+    # 兼容既有部署的默认目录；品牌更名不迁移用户数据。
     [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA 'NeuroBrain'),
+    # 仅在用户明确要求彻底删除时，经安装状态文件校验后移除整个安装目录。
     [switch]$PurgeInstallRoot
 )
 
+# 后端卸载脚本、状态文件和安装目录都使用既有兼容路径，避免品牌更名破坏升级链。
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $InstallRoot = [System.IO.Path]::GetFullPath($InstallRoot)
 $ServiceRoot = Join-Path $InstallRoot 'service'
 $StateFile = Join-Path $InstallRoot 'install-state.json'
 
+# 彻底删除属于高风险操作：缺少安装状态或目标过宽时一律拒绝，防止误删用户目录。
 if ($PurgeInstallRoot) {
     if (-not (Test-Path -LiteralPath $StateFile -PathType Leaf)) {
         throw '拒绝清除：install-state.json 不存在，无法证明该目录由本安装器创建。'
@@ -20,6 +24,7 @@ if ($PurgeInstallRoot) {
     }
 }
 
+# 注册和移除计划任务需要管理员权限；提升后仍把原始参数原样转交，避免语义变化。
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator
 )) {
@@ -32,6 +37,7 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
     exit 0
 }
 
+# 优先执行已安装的正式卸载器，保留其停止服务、注销任务和数据保留策略。
 $uninstallScript = Join-Path $ServiceRoot 'uninstall_service.ps1'
 if (Test-Path -LiteralPath $uninstallScript) {
     & 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' `

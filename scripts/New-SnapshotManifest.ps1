@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [string]$PackageRoot = '',
     [string]$SnapshotId = ''
@@ -20,7 +20,7 @@ $readmePath = Join-Path $SnapshotDir 'README.md'
 $version = (Get-Content -LiteralPath (Join-Path $PackageRoot 'VERSION') -Raw -Encoding UTF8).Trim()
 $generatedAtUtc = [DateTime]::UtcNow.ToString('o')
 $readmeText = @"
-# 年轮快照 $SnapshotId
+# 蚁巢快照 $SnapshotId
 
 - 版本：``$version``
 - 生成时间（UTC）：``$generatedAtUtc``

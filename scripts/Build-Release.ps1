@@ -1,10 +1,10 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [string]$PackageRoot = '',
     [string]$OutputDirectory = ''
 )
 
-# 构建年轮可复现发布包：刷新快照清单、执行发布校验、生成 ZIP 和 SHA-256。
+# 构建蚁巢可复现发布包：刷新快照清单、执行发布校验、生成 ZIP 和 SHA-256。
 # 本脚本只写入 dist 目录，不修改生产数据或线上配置。
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -21,7 +21,7 @@ if ($LASTEXITCODE -ne 0) { throw '品牌与目录契约检查失败。' }
 if ($LASTEXITCODE -ne 0) { throw '发布前验证失败。' }
 
 $version = (Get-Content -LiteralPath (Join-Path $PackageRoot 'VERSION') -Raw -Encoding UTF8).Trim()
-$packageName = "treering-memory-v$version"
+$packageName = "antnest-memory-v$version"
 $zipPath = Join-Path $OutputDirectory ($packageName + '.zip')
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }

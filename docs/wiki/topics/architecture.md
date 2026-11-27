@@ -8,7 +8,7 @@
 
 ## 架构
 - [[five-engine-roles]] 五引擎职责分工 — 五个记忆工具各守一层、职责不重叠：Hindsight（巩固）、lore（图谱）、MemOS（调度）、lore-kb（外化）、Obsidian（表现），由中枢层统一编排。职责互斥是消除重叠噪音的关键。
-- [[system-overview]] 年轮总览 — 年轮（TreeRing Memory，工程标识 `neuro-brain`）用一个中枢（Neuro-Orchestrator 编排器）把五个记忆工具串成带治理的流水线，让 Codex（AI 编程助手）只和中枢打交道。其目标是解决功能重叠、噪音污染、硬冲突三大问题，做到越用越准、越用越省 token（词元）。
+- [[system-overview]] 蚁巢总览 — 蚁巢（AntNest Memory，工程标识 `neuro-brain`）用一个中枢（Neuro-Orchestrator 编排器）把五个记忆工具串成带治理的流水线，让 Codex（AI 编程助手）只和中枢打交道。其目标是解决功能重叠、噪音污染、硬冲突三大问题，做到越用越准、越用越省 token（词元）。
 
 ## 机制
 - [[six-defense-lines]] 六道降噪防线 — 六道降噪防线是中枢入口处的本地确定性算法流水线：门控 → 去重 → 路由 → 纠错（冲突消解）→ 衰减 → 融合，全部 0 token（词元）成本，已实现并验证。它保证进入 Codex 上下文的永远是一份去重、去噪、已排序的干净记忆。

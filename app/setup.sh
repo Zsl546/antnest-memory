@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================
-# 年轮一键安装脚本
-# 在本地搭建 TreeRing Memory —— 五工具统一编排
+# 蚁巢一键安装脚本
+# 在本地搭建 AntNest Memory —— 五工具统一编排
 # 用法: bash setup.sh [--with-engines]
 #   默认: 安装本地核心（无 Key 也可完整运行降噪闭环）
 #   --with-engines: 额外拉取 Hindsight 引擎容器（需 Docker + Key/订阅）
@@ -12,7 +12,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV="$ROOT/.venv"
 DATA="$ROOT/data"
 
-echo "🧠 TreeRing Memory 安装开始"
+echo "🧠 AntNest Memory 安装开始"
 echo "   项目目录: $ROOT"
 
 # 1) Python 虚拟环境（隔离，避免与 lore-kb/lore-sdk 污染全局）

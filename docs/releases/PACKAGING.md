@@ -18,7 +18,7 @@ pwsh -File .\scripts\Build-Release.ps1
 
 输出：
 
-- `dist/treering-memory-v<VERSION>.zip`
+- `dist/antnest-memory-v<VERSION>.zip`
 - `dist/SHA256SUMS.txt`
 
 ## GitHub Release
@@ -37,7 +37,7 @@ pwsh -File .\scripts\Build-Release.ps1
 
 ```powershell
 git push origin main
-git tag -a v1.2.0 -m "TreeRing Memory v1.2.0"
+git tag -a v2.0.0 -m "AntNest Memory v2.0.0"
 git push origin v1.2.0
 ```
 

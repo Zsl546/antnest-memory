@@ -2,7 +2,7 @@
 
 ## 基本原则
 
-- 当前正式入口只保留 `Install-TreeRing.cmd` 和 `Uninstall-TreeRing.cmd`。
+- 当前正式入口只保留 `Install-AntNest.cmd` 和 `Uninstall-AntNest.cmd`；历史品牌入口仅存在于 `compat/legacy-launchers/` 兼容归档。
 - `neuro-brain`、`neuro_*`、`NeuroBrainWatchdog`、`NEURO_*`、数据库路径和端口属于兼容契约，不得仅为品牌统一而重命名。
 - 第一方源码必须使用中文注释说明文件职责、输入、输出、副作用和关键失败回退。
 - 不提交数据库、日志、缓存、密钥、个人路径、虚拟环境或生成产物。

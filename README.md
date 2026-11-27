@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="docs/brand/treering-mark.svg" width="164" alt="年轮品牌标识">
+  <img src="docs/brand/antnest-mark-1024.png" width="164" alt="蚁巢品牌标识">
 </p>
 
-# TreeRing Memory
+# AntNest Memory
 
-本仓库是 **年轮** 的源代码、文档、验证资产和 Windows 一键安装器。版本：`1.2.4`。
+本仓库是 **蚁巢** 的源代码、文档、验证资产和 Windows 一键安装器。版本：`2.0.0`。
 
 它不是个人记忆数据的备份：业务数据库、黑曜石投影、日志、缓存、备份和密钥不进入仓库。
 
@@ -19,16 +19,16 @@
 
 ## 名称与兼容性
 
-- 中文正式名：**年轮**
-- 英文正式名：`TreeRing Memory`
-- GitHub 仓库名：`treering-memory`
+- 中文正式名：**蚁巢**
+- 英文正式名：`AntNest Memory`
+- GitHub 仓库名：`antnest-memory`
 - 工程标识：`neuro-brain`、`NeuroBrain`、`NeuroBrainWatchdog` 和 `neuro_*` MCP 工具名继续保持不变
 
 工程标识承载现有数据库路径、服务端口、计划任务和 Codex 配置。此次品牌统一只调整用户可见名称，不迁移数据，也不改变运行协议。
 
 ## 当前结构快照
 
-![年轮结构分层图](docs/architecture/diagrams/six-layer-structure-2026-11-26-2253.png)
+![蚁巢结构分层图](docs/architecture/diagrams/six-layer-structure-2026-11-26-2253.png)
 
 图片记录时间为 2026-11-26 22:53，展示当时的总大脑、环境脑、功能脑、守护层、五引擎、存储层和 Codex 接入关系。图中运行数据是时间点快照，实时状态应以 `neuro_status` 和 `neuro_guard_status` 为准。
 
@@ -36,9 +36,9 @@
 
 Windows 10/11 x64：
 
-1. 从 GitHub Release 下载 `treering-memory-v1.2.4.zip`，或下载仓库 ZIP。
+1. 从 GitHub Release 下载 `antnest-memory-v2.0.0.zip`，或下载仓库 ZIP。
 2. 解压到普通目录，不要直接在 ZIP 内运行。
-3. 双击仓库根目录的 `Install-TreeRing.cmd`。
+3. 双击仓库根目录的 `Install-AntNest.cmd`。
 4. 同意 UAC；安装器会创建隔离环境、安装锁定依赖、准备 Neo4j/Qdrant、注册常驻服务并合并 Codex MCP 配置。
 5. 重启 Codex，确认可见 11 个 `neuro_*` 工具。
 
@@ -63,7 +63,7 @@ Windows 10/11 x64：
 ## 先验证，后安装
 
 ```powershell
-pwsh -File .\installer\scripts\Install-NeuroBrain.ps1 -ValidateOnly
+pwsh -File .\installer\scripts\Install-AntNest.ps1 -ValidateOnly
 ```
 
 只读校验不会安装软件、下载依赖、写 Codex 配置或注册计划任务。
@@ -71,7 +71,7 @@ pwsh -File .\installer\scripts\Install-NeuroBrain.ps1 -ValidateOnly
 ## 自定义安装
 
 ```powershell
-pwsh -File .\installer\scripts\Install-NeuroBrain.ps1 `
+pwsh -File .\installer\scripts\Install-AntNest.ps1 `
   -InstallRoot 'D:\NeuroBrain' `
   -Neo4jHome 'C:\neo4j' `
   -QdrantExe 'C:\qdrant\qdrant.exe'
@@ -114,8 +114,8 @@ pwsh -File .\installer\scripts\Install-NeuroBrain.ps1 `
 ├─ snapshots/          不可变快照清单与说明
 ├─ compat/             旧入口兼容归档
 ├─ .github/            CI、Release、Issue 与 PR 模板
-├─ Install-TreeRing.cmd
-└─ Uninstall-TreeRing.cmd
+├─ Install-AntNest.cmd
+└─ Uninstall-AntNest.cmd
 ```
 
 品牌命名与兼容边界见 [品牌规范](docs/brand/GUIDELINES.md)。旧启动器已移入 [兼容归档](compat/README.md)，根目录只保留当前正式入口。
@@ -138,7 +138,7 @@ pwsh -File .\installer\scripts\Install-NeuroBrain.ps1 `
 卸载：
 
 ```powershell
-.\Uninstall-TreeRing.cmd
+.\Uninstall-AntNest.cmd
 ```
 
 默认只移除计划任务并停止服务，保留数据。彻底删除需要显式使用 `-PurgeInstallRoot`。

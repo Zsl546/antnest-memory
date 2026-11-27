@@ -41,7 +41,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ steps.version.outputs.version }}
-          name: TreeRing Memory v${{ steps.version.outputs.version }}
+          name: AntNest Memory v${{ steps.version.outputs.version }}
           body_path: docs/releases/notes/v${{ steps.version.outputs.version }}.md
           files: |
             dist/*.zip

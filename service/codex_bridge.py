@@ -1,4 +1,4 @@
-"""年轮本地常驻服务的 Codex MCP 启动桥。
+"""蚁巢本地常驻服务的 Codex MCP 启动桥。
 
 运行在 MCP 服务进程内：检查本地服务、必要时唤醒独立守护进程，再把控制权交给
 进程内的 orchestrator.mcp_server_guardian。不得写入 stdout（MCP JSON-RPC 通道），

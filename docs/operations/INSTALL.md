@@ -1,4 +1,4 @@
-# 年轮：安装与升级
+# 蚁巢：安装与升级
 
 ## 前置条件
 
@@ -8,7 +8,7 @@
 
 ## 安装
 
-双击仓库根目录的 `Install-TreeRing.cmd`。安装器会显示“年轮（TreeRing Memory）”品牌，并请求管理员权限以注册计划任务。旧启动器已移入 `compat/legacy-launchers/`，仅用于兼容，不是正式入口。
+双击仓库根目录的 `Install-AntNest.cmd`。安装器会显示“蚁巢（AntNest Memory）”品牌，并请求管理员权限以注册计划任务。历史品牌旧启动器已移入 `compat/legacy-launchers/`，仅用于兼容，不是正式入口。
 
 安装步骤：
 
@@ -27,7 +27,7 @@
 ## 只读校验
 
 ```powershell
-pwsh -File .\installer\scripts\Install-NeuroBrain.ps1 -ValidateOnly
+pwsh -File .\installer\scripts\Install-AntNest.ps1 -ValidateOnly
 ```
 
 ## 离线工具包

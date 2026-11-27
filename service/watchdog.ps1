@@ -1,10 +1,10 @@
-﻿# Neuro-Brain resident watchdog (standalone, no WorkBuddy session dependency).
+# Neuro-Brain resident watchdog (standalone, no WorkBuddy session dependency).
 # Default: single check. -Daemon: keep parent alive, self-heal every 5 minutes.
 param([switch]$Daemon)
 $ErrorActionPreference = 'Continue'
 $configPath = Join-Path $PSScriptRoot 'config.ps1'
 if (-not (Test-Path -LiteralPath $configPath)) {
-    throw "缺少 service\\config.ps1；请先运行仓库根目录的 Install-TreeRing.cmd。"
+    throw "缺少 service\\config.ps1；请先运行仓库根目录的 Install-AntNest.cmd。"
 }
 . $configPath
 

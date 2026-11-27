@@ -1,9 +1,9 @@
-﻿# Install the local Neuro-Brain resident service (no WorkBuddy session dependency).
+# Install the local Neuro-Brain resident service (no WorkBuddy session dependency).
 # Triggers: at logon + every 5 min (restarts daemon if it died). No execution time limit.
 $ErrorActionPreference = 'Stop'
 $configPath = Join-Path $PSScriptRoot 'config.ps1'
 if (-not (Test-Path -LiteralPath $configPath)) {
-    throw "缺少 service\\config.ps1；请先运行仓库根目录的 Install-TreeRing.cmd。"
+    throw "缺少 service\\config.ps1；请先运行仓库根目录的 Install-AntNest.cmd。"
 }
 . $configPath
 

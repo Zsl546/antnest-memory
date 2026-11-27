@@ -1,4 +1,4 @@
-"""年轮本地桥接自检：端口连通性与 MCP stdio 握手。
+"""蚁巢本地桥接自检：端口连通性与 MCP stdio 握手。
 
 使用项目虚拟环境 Python 运行：
   C:\...\neuro-brain\.venv\Scripts\python.exe <NEURO_SERVICE_ROOT>\verify.py

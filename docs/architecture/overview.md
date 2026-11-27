@@ -1,19 +1,19 @@
 <p align="center">
-  <img src="../brand/treering-mark.svg" width="164" alt="年轮品牌标识">
+  <img src="../brand/antnest-mark.svg" width="164" alt="蚁巢品牌标识">
 </p>
 
-# 年轮
+# 蚁巢
 
-**年轮（TreeRing Memory）** 把 **Hindsight + Obsidian + lore + lore-kb + MemOS** 五工具统一编排，解决多记忆系统并联时的**功能重叠**与**噪音污染**。
+**蚁巢（AntNest Memory）** 把 **Hindsight + Obsidian + lore + lore-kb + MemOS** 五工具统一编排，解决多记忆系统并联时的**功能重叠**与**噪音污染**。
 核心是一个 `Neuro-Orchestrator` 中枢：Codex 只面对一个记忆入口，去重/门控/降噪/分层/融合全部在内部完成。
 
-> 对外名称统一为“年轮”；`neuro-brain`、`NeuroBrain` 等工程标识保持兼容，用于既有数据库、端口、计划任务和 MCP 配置。
+> 对外名称统一为“蚁巢”；`neuro-brain`、`NeuroBrain` 等工程标识保持兼容，用于既有数据库、端口、计划任务和 MCP 配置。
 
 > ✅ **无 LLM Key 即可完整运行**——门控、去重、衰减、融合、永久存储、Obsidian 投影全部不依赖 LLM。
 
 ## 全量落地结构快照
 
-![年轮全量落地结构分层图](diagrams/six-layer-structure-2026-11-26-2253.png)
+![蚁巢全量落地结构分层图](diagrams/six-layer-structure-2026-11-26-2253.png)
 
 该图是 2026-11-26 22:53 的静态快照，展示总大脑、环境脑、功能脑、守护层、五引擎、存储层与 Codex 接入关系。图中的数量、健康状态和节点结果会随运行变化，实时状态以 `neuro_status` 与 `neuro_guard_status` 为准。
 

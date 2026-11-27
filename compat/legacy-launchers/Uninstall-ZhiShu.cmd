@@ -1,5 +1,5 @@
 @echo off
 setlocal
-rem 已归档的旧品牌卸载入口：仅用于兼容旧脚本。
-call "%~dp0Uninstall-NeuroBrain.cmd" %*
+rem 已归档的知枢卸载入口：直接转发到蚁巢现行入口，避免多级失效引用。
+call "%~dp0..\..\Uninstall-AntNest.cmd" %*
 exit /b %errorlevel%

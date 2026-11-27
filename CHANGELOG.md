@@ -1,5 +1,16 @@
 # 变更记录
 
+## 2.0.0 · 2026-11-27
+
+- 中文正式名改为“蚁巢”，英文正式名改为 `AntNest Memory`，GitHub 仓库迁移到 `antnest-memory`。
+- 根目录正式入口改为 `Install-AntNest.cmd` 与 `Uninstall-AntNest.cmd`，年轮及更早入口归档到 `compat/legacy-launchers/`。
+- 安装器脚本改为 `Install-AntNest.ps1` 与 `Uninstall-AntNest.ps1`，发布包改为 `antnest-memory-v2.0.0.zip`。
+- 品牌主标切换为用户指定的蚁巢几何图标，包含六边形腔室、琥珀橙断点和小蚂蚁，不包含可见文字。
+- 同步更新当前 README、架构、安装、使用、参考、Wiki、服务说明、CI 与发布流程。
+- 历史发布说明、旧快照与旧品牌资料保留原称谓用于审计，不改写历史事实。
+- `neuro-brain`、`neuro_*`、`NeuroBrain`、`NeuroBrainWatchdog`、`NEURO_*`、数据库、端口和运行数据路径保持不变。
+- 新增 `2026-11-27-r7` 快照。
+
 ## 1.2.4 · 2026-11-27
 
 - 重新生成无文字树木年轮商标的发布快照。
