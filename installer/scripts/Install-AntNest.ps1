@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 [CmdletBinding()]
 param(
     # 默认安装到兼容目录，品牌改名不迁移已有数据。

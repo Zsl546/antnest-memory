@@ -41,3 +41,14 @@ Get-Content "$env:LOCALAPPDATA\NeuroBrain\service\logs\watchdog.log" -Tail 100
 ## 引擎降级
 
 分别检查 Hindsight、lore、MemOS 日志。不要通过直接改数据库、删除事件或关闭完整性检查来“修复”。
+
+### Docker 容器健康但宿主端口不可达
+
+检查端口是否落入 Windows 保留区间：
+
+```powershell
+netsh interface ipv4 show excludedportrange protocol=tcp
+```
+
+看门狗在 Docker 模式下会自动执行定向恢复；完整原理与安全边界见
+[Windows Docker 端口自愈](WINDOWS-DOCKER-RECOVERY.md)。

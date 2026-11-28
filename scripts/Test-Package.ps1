@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$PackageRoot = ''
 )
@@ -146,6 +146,44 @@ foreach ($file in $psFiles) {
     }
 }
 Add-Ok "PowerShell 语法检查：$($psFiles.Count) 个文件"
+
+# Windows 计划任务和安装器仍可能使用 PowerShell 5.1；仅用 PowerShell 7 检查会漏掉
+# UTF-8 无 BOM、PowerShell 7 专属语法等问题。这里调用系统自带 5.1 做第二遍解析。
+$windowsPowerShell = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+if (Test-Path -LiteralPath $windowsPowerShell -PathType Leaf) {
+    $env:ANTNEST_PS51_SCAN_ROOT = $PackageRoot
+    try {
+        & $windowsPowerShell -NoProfile -Command @'
+$files = Get-ChildItem -LiteralPath $env:ANTNEST_PS51_SCAN_ROOT -Recurse -File -Filter "*.ps1"
+$bad = @()
+foreach ($file in $files) {
+    $tokens = $null
+    $errors = $null
+    [System.Management.Automation.Language.Parser]::ParseFile(
+        $file.FullName,
+        [ref]$tokens,
+        [ref]$errors
+    ) | Out-Null
+    if ($errors.Count -gt 0) {
+        $bad += ($file.FullName + "；" + (($errors | ForEach-Object { $_.Message }) -join " | "))
+    }
+}
+if ($bad.Count -gt 0) {
+    $bad | ForEach-Object { Write-Error $_ }
+    exit 1
+}
+'@
+        if ($LASTEXITCODE -ne 0) {
+            Add-Error 'PowerShell 5.1 语法检查失败'
+        } else {
+            Add-Ok 'PowerShell 5.1 语法检查通过'
+        }
+    } finally {
+        Remove-Item Env:ANTNEST_PS51_SCAN_ROOT -ErrorAction SilentlyContinue
+    }
+} else {
+    Write-Host '[提示] 当前系统没有 Windows PowerShell 5.1，已跳过第二遍兼容解析。' -ForegroundColor Yellow
+}
 
 $pythonCommand = $null
 $py = Get-Command py.exe -ErrorAction SilentlyContinue

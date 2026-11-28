@@ -1,5 +1,15 @@
 # 变更记录
 
+## 2.0.1 · 2026-11-28
+
+- 修复 Docker Desktop 在 Windows 动态保留端口与固定服务端口冲突时，容器虽健康但 Hindsight `8888`、lore `8765` 未发布到宿主机的问题。
+- 看门狗新增端口保留区间检测；命中时短暂暂停 WinNAT，仅对缺失端口的 Compose 服务执行定向重建，随后立即恢复网络服务。
+- 修复 `codex_bridge` 在 `tasklist` 返回空值并进入 PID 成员判断时触发 `TypeError`、导致自愈链路中断的问题。
+- 补充维护锁和守护进程存活检查，避免桥接层重复拉起守护实例。
+- 看门狗和配置脚本保持 PowerShell 5.1 兼容，并使用 UTF-8 BOM 承载中文注释。
+- 实测 Hindsight、lore、MemOS 三项探针均为 HTTP 200，11 个 MCP 工具正常，守护 0 个未解决事件，完整回归 31/31 GREEN。
+- 新增 `2026-11-28-r8` 快照。
+
 ## 2.0.0 · 2026-11-27
 
 - 中文正式名改为“蚁巢”，英文正式名改为 `AntNest Memory`，GitHub 仓库迁移到 `antnest-memory`。

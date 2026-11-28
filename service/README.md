@@ -31,6 +31,8 @@
 三引擎已开启并直连本地端口：hindsight `8888`、lore `8765`、mos `8001`（Neo4j `7687`、Qdrant `6333` 为底座）。
 Codex 自己就能拉起服务：端口缺失时写 `pids\check.now` 唤醒存量守护立即巡检；若没有守护，则以分离进程补一个 `watchdog.ps1 -Daemon`。守护带单实例锁，不会堆叠；桥接不依赖任何外部调度命令。
 
+Docker 模式下，看门狗会区分“容器未启动”和“Windows 保留固定端口”。后者会短暂暂停 WinNAT，仅重建缺失端口的容器，恢复网络服务并复查五个宿主端口；数据卷不重建。详见 [Windows Docker 端口自愈](../docs/operations/WINDOWS-DOCKER-RECOVERY.md)。
+
 ## 管理命令
 
 ```powershell

@@ -37,7 +37,7 @@ pwsh -File .\scripts\Build-Release.ps1
 
 ```powershell
 git push origin main
-git tag -a v2.0.0 -m "AntNest Memory v2.0.0"
+git tag -a v2.0.1 -m "AntNest Memory v2.0.1"
 git push origin v1.2.0
 ```
 

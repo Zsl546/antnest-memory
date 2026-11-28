@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param()
 
 # 本脚本验证“蚁巢”当前品牌、入口、图标和技术兼容边界。
@@ -33,10 +33,10 @@ function Read-RequiredText([string]$RelativePath) {
 }
 
 $version = (Read-RequiredText 'VERSION').Trim()
-if ($version -eq '2.0.0') {
-    Add-Pass '版本号已升级到 2.0.0'
+if ($version -eq '2.0.1') {
+    Add-Pass '版本号已升级到 2.0.1'
 } else {
-    Add-Failure "版本号应为 2.0.0，实际为：$version"
+    Add-Failure "版本号应为 2.0.1，实际为：$version"
 }
 
 $branding = Read-RequiredText 'docs\brand\GUIDELINES.md'
@@ -156,7 +156,7 @@ $required = @(
     'Uninstall-AntNest.cmd',
     'installer\scripts\Install-AntNest.ps1',
     'installer\scripts\Uninstall-AntNest.ps1',
-    'docs\releases\notes\v2.0.0.md',
+    'docs\releases\notes\v2.0.1.md',
     'docs\brand\antnest-mark.svg',
     'docs\brand\antnest-mark-1024.png',
     'docs\brand\antnest-github-social-preview.svg',

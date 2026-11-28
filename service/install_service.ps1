@@ -1,4 +1,4 @@
-# Install the local Neuro-Brain resident service (no WorkBuddy session dependency).
+﻿# Install the local Neuro-Brain resident service (no WorkBuddy session dependency).
 # Triggers: at logon + every 5 min (restarts daemon if it died). No execution time limit.
 $ErrorActionPreference = 'Stop'
 $configPath = Join-Path $PSScriptRoot 'config.ps1'

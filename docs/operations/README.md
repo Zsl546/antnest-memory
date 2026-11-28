@@ -5,5 +5,6 @@
 - [备份清单](backup-manifest.md)
 - [网络边界](NETWORK_BOUNDARY.md)
 - [故障排查](TROUBLESHOOTING.md)
+- [Windows Docker 端口自愈](WINDOWS-DOCKER-RECOVERY.md)
 
 涉及生产数据、计划任务、端口或凭据的操作，应先阅读安全边界并准备回滚点。

@@ -1,4 +1,4 @@
-# Neuro-Brain resident watchdog (standalone, no WorkBuddy session dependency).
+﻿# Neuro-Brain resident watchdog (standalone, no WorkBuddy session dependency).
 # Default: single check. -Daemon: keep parent alive, self-heal every 5 minutes.
 param([switch]$Daemon)
 $ErrorActionPreference = 'Continue'
@@ -71,12 +71,130 @@ function Test-Port([int]$port) {
     return [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
 }
 
+# 读取 Windows 当前保留的 TCP 端口区间。
+# Docker Desktop 无法绑定被 Windows 动态保留的固定端口；解析该表后才能区分
+# “容器启动慢”和“宿主机根本不允许绑定”，避免看门狗每轮无效重试。
+function Get-ExcludedTcpPortRanges {
+    $ranges = @()
+    foreach ($line in (& netsh interface ipv4 show excludedportrange protocol=tcp 2>$null)) {
+        if ($line -match '^\s*(\d+)\s+(\d+)\s*\*?\s*$') {
+            $ranges += [pscustomobject]@{
+                Start = [int]$Matches[1]
+                End   = [int]$Matches[2]
+            }
+        }
+    }
+    return $ranges
+}
+
+# 判断一个固定端口是否落在 Windows TCP 保留区间内。
+function Test-PortExcluded {
+    param([int]$Port, [object[]]$Ranges)
+    foreach ($range in $Ranges) {
+        if ($Port -ge $range.Start -and $Port -le $range.End) {
+            return $true
+        }
+    }
+    return $false
+}
+
 function Test-PidAlive([string]$name) {
     $pf = Join-Path $pidRoot "$name.pid"
     if (-not (Test-Path $pf)) { return $false }
     $procId = 0
     if (-not [int]::TryParse((Get-Content $pf -Raw).Trim(), [ref]$procId)) { return $false }
     return [bool](Get-Process -Id $procId -ErrorAction SilentlyContinue)
+}
+
+# Docker 模式下仅对未发布宿主端口的服务执行定向重建。
+# 如果固定端口落在 Windows 动态保留区间，则短暂暂停 WinNAT，完成绑定后立即恢复；
+# 数据卷不重建，且同一个 compose 文件中的其他健康服务不会被强制重启。
+function Invoke-DockerCheck {
+    $docker = Get-Command docker.exe -ErrorAction SilentlyContinue
+    if (-not $docker) {
+        Log 'ERROR  docker.exe not found; container services unavailable'
+        return
+    }
+    & $docker.Source version --format '{{.Server.Version}}' *> $null
+    if ($LASTEXITCODE -ne 0) {
+        Log 'DOWN   Docker engine unavailable; starting Docker Desktop'
+        if (-not $NB.DockerDesktop -or -not (Test-Path $NB.DockerDesktop)) {
+            Log 'ERROR  Docker Desktop executable is missing'
+            return
+        }
+        Start-Process -FilePath $NB.DockerDesktop -WindowStyle Hidden
+        $ready = $false
+        for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep -Seconds 2
+            & $docker.Source version --format '{{.Server.Version}}' *> $null
+            if ($LASTEXITCODE -eq 0) {
+                $ready = $true
+                break
+            }
+        }
+        if (-not $ready) {
+            Log 'WAIT   Docker engine did not become ready within 60s'
+            return
+        }
+        Log 'OK     Docker engine is ready'
+    }
+
+    $composeOutput = (& $docker.Source compose -p $NB.ComposeProject -f $NB.ComposeFile up -d 2>&1 | Out-String)
+    if ($LASTEXITCODE -ne 0) {
+        $summary = ($composeOutput -replace '\s+', ' ').Trim()
+        Log ("WARN   docker compose up failed: " + $summary)
+    }
+
+    $servicesByPort = @{
+        '7687' = 'mos-neo4j'
+        '6333' = 'mos-qdrant'
+        '8888' = 'hindsight'
+        '8765' = 'lore'
+        '8001' = 'mos'
+    }
+    $downPorts = @($servicesByPort.Keys | Where-Object { -not (Test-Port ([int]$_)) })
+    if ($downPorts.Count -gt 0) {
+        $excludedRanges = @(Get-ExcludedTcpPortRanges)
+        $excludedDownPorts = @($downPorts | Where-Object {
+            Test-PortExcluded -Port ([int]$_) -Ranges $excludedRanges
+        })
+        $pausedWinNat = $false
+        if ($excludedDownPorts.Count -gt 0) {
+            Log ("FIX    Windows 保留了端口 " + ($excludedDownPorts -join ', ') + '；短暂暂停 WinNAT 以完成绑定')
+            try {
+                Stop-Service -Name winnat -Force -ErrorAction Stop
+                $pausedWinNat = $true
+            } catch {
+                Log ("ERROR  暂停 WinNAT 失败：{0}" -f $_.Exception.Message)
+            }
+        }
+
+        $downServices = @($downPorts | ForEach-Object { $servicesByPort[[string][int]$_] })
+        if ($downServices.Count -gt 0) {
+            Log ("FIX    force recreate: " + ($downServices -join ', '))
+            $repairOutput = (& $docker.Source compose -p $NB.ComposeProject -f $NB.ComposeFile `
+                up -d --force-recreate --no-deps @downServices 2>&1 | Out-String)
+            if ($LASTEXITCODE -ne 0) {
+                $summary = ($repairOutput -replace '\s+', ' ').Trim()
+                Log ("ERROR  targeted container repair failed: " + $summary)
+            }
+        }
+        if ($pausedWinNat) {
+            try {
+                Start-Service -Name winnat -ErrorAction Stop
+            } catch {
+                Log ("ERROR  恢复 WinNAT 失败：{0}" -f $_.Exception.Message)
+            }
+        }
+    }
+
+    foreach ($port in @(7687, 6333, 8888, 8765, 8001)) {
+        if (Test-Port $port) {
+            Log ("OK       container port :{0} LISTENING" -f $port)
+        } else {
+            Log ("WAIT     container port :{0} not ready" -f $port)
+        }
+    }
 }
 
 $hindsightEnv = @{
@@ -184,7 +302,11 @@ if ($Daemon) {
     $triggerFile = Join-Path $NB.ServiceRoot 'pids\check.now'
     Log '=== daemon mode: enter loop (300s, wake on trigger) ==='
     while ($true) {
-        Invoke-Check
+        if ($NB.ServiceMode -eq 'docker') {
+            Invoke-DockerCheck
+        } else {
+            Invoke-Check
+        }
         for ($i = 0; $i -lt 150; $i++) {
             if (Test-Path $triggerFile) {
                 Remove-Item $triggerFile -Force -ErrorAction SilentlyContinue
@@ -195,5 +317,9 @@ if ($Daemon) {
         }
     }
 } else {
-    Invoke-Check
+    if ($NB.ServiceMode -eq 'docker') {
+        Invoke-DockerCheck
+    } else {
+        Invoke-Check
+    }
 }

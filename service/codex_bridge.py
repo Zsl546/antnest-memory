@@ -18,6 +18,8 @@ from paths import MAIN_DB, PROJECT_ROOT, SERVICE_ROOT, VAULT
 PORTS = (7687, 6333, 8888, 8765, 8001)
 LOG_FILE = SERVICE_ROOT / "logs" / "codex_bridge.log"
 DEVNULL = subprocess.DEVNULL
+WATCHDOG_PID = SERVICE_ROOT / "pids" / "watchdog.pid"
+MAINTENANCE_FLAG = SERVICE_ROOT / "pids" / "maintenance.lock"
 
 
 def log(msg: str) -> None:
@@ -41,7 +43,41 @@ def all_up() -> bool:
     return all(port_up(p) for p in PORTS)
 
 
+def pid_alive(pid: int) -> bool:
+    """检查守护进程是否仍存活。
+
+    Windows 的 tasklist 在极少数句柄异常时可能给出空输出。先归一为空字符串，
+    可避免成员判断触发 TypeError，并让调用方安全地进入“需要重新拉起”的分支。
+    """
+    if pid <= 0:
+        return False
+    try:
+        out = subprocess.check_output(
+            ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+            stderr=DEVNULL,
+            timeout=5,
+            text=True,
+        )
+        text = out if isinstance(out, str) else ""
+        return str(pid) in text and "No tasks" not in text
+    except (OSError, subprocess.SubprocessError, TypeError, ValueError):
+        return False
+
+
+def daemon_running() -> bool:
+    """读取守护 PID 并验证进程，避免桥接重复拉起守护实例。"""
+    try:
+        pid = int(WATCHDOG_PID.read_text(encoding="ascii").strip())
+    except (OSError, ValueError):
+        return False
+    return pid_alive(pid)
+
+
 def ensure_services() -> None:
+    # 维护锁存在时由维护脚本独占服务生命周期，桥接层不得并发重启容器。
+    if MAINTENANCE_FLAG.exists():
+        log("maintenance.lock present; skipping service reconciliation")
+        return
     if all_up():
         log("OK services already online")
         return
@@ -55,6 +91,11 @@ def ensure_services() -> None:
         log("trigger written")
     except OSError as exc:
         log("trigger failed: %s" % exc)
+
+    # 守护已经存活时只发送唤醒触发，避免多实例竞争端口和 Docker 容器。
+    if daemon_running():
+        log("daemon already running; spawn skipped")
+        return
 
     # Spawn a daemon only if none is running; single-instance guard handles duplicates.
     ps = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
