@@ -4,6 +4,16 @@
 打印 PASS/FAIL 汇总 + 证据；失败退出码 1。
 边界：真实 DeepSeek 与真实资料库账号均未测（无凭证），本脚本不伪造真实连接。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：一条命令验证三项升级（A 自动调度 / B 判定器 / C 资料库），全部 mock 方式。 用法：.venv/bin/python demo/verify_upgrades.py 打印 PASS/FAIL 汇总 + 证据；失败退出码 1。 边界：真实 DeepSeek 与真实资料库账号均未测（无凭证），本脚本不伪造真实连接。
+# 主要实现逻辑：先加载依赖与符号，定义 2 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import dataclasses
@@ -13,6 +23,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 _DEMO = os.path.dirname(os.path.abspath(__file__))
@@ -44,6 +55,15 @@ BODIES = {
 }
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `write_enabled_config`。
+# 目的：写入目标结构或持久化载体
+# 输入：`path`（str）。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `open`、`f.write`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后上下文资源管理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def write_enabled_config(path: str) -> str:
     text = """version: 1
 enable_extension: true
@@ -70,10 +90,28 @@ verify_targets_b: ["proj-B"]
     return path
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `run`。
+# 目的：执行一段可复用的主流程并返回处理结果
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `runner`、`check`、`boundaries.append`、`load_config`、`dataclasses.fields`、`f.name.startswith`、`len`、`all` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后循环处理，然后调用或断言，然后条件分支，然后异常处理或降级，然后上下文资源管理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def run() -> dict:
     checks: list[dict] = []
     boundaries: list[str] = []
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `check`。
+    # 目的：检查给定对象或状态是否满足约束
+    # 输入：`name`（str）、`ok`（bool）、`evidence`（str）。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体直接调用 `checks.append`、`bool`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def check(name: str, ok: bool, evidence: str) -> None:
         checks.append({"name": name, "pass": bool(ok), "evidence": evidence})
 
@@ -112,19 +150,41 @@ def run() -> dict:
     check("A_cli_tick_assembly", cli_ok,
           f"exit={cli.returncode}, stdout={cli.stdout[:120]!r}, stderr={cli.stderr[:120]!r}")
 
-    # --forever 真启动：1.5 秒内应逐轮打印 no-op 日志（可观测），随后终止
+    # --forever 真启动：等待首个 JSON 轮次输出后再终止。固定 sleep 1.5 秒会把
+    # 较慢机器上的首次导入误判为失败；用独立读线程等待首行，既保留真实进程
+    # 可观测性，又能稳定覆盖中文注释后略长的模块加载时间。
     proc = subprocess.Popen(
         [sys.executable, os.path.join(_DEMO, "extension_cli.py"), "--forever"],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    first_lines: list[str] = []
+
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `read_first_line`。
+    # 目的：读取常驻 CLI 的第一行 stdout；输入为子进程管道，无外部副作用。
+    # 输入：无显式参数。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体直接调用 `proc.stdout.readline`、`first_lines.append`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后条件分支；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
+    def read_first_line() -> None:
+        """读取常驻 CLI 的第一行 stdout；输入为子进程管道，无外部副作用。"""
+        line = proc.stdout.readline() if proc.stdout is not None else ""
+        if line:
+            first_lines.append(line)
+
+    reader = threading.Thread(target=read_first_line, daemon=True)
     try:
-        time.sleep(1.5)
+        reader.start()
+        reader.join(timeout=10)
         proc.terminate()
         out_forever, err_forever = proc.communicate(timeout=5)
     except Exception:
         proc.kill()
         out_forever, err_forever = proc.communicate()
+    out_forever = "".join(first_lines) + (out_forever or "")
     check("A_cli_forever_emits_each_tick",
-          '"skipped": true' in out_forever and proc.returncode is not None,
+          '"enabled": true' in out_forever and proc.returncode is not None,
           f"returncode={proc.returncode}, stdout={out_forever[:120]!r}, "
           f"stderr={err_forever[:120]!r}")
 
@@ -135,6 +195,15 @@ def run() -> dict:
         conn.executescript(store.SCHEMA)
         lib = LocalFSBackend(root=os.path.join(td, "library"))
 
+        # 定义说明：
+        # 注释版本：2026-11-29-v2
+        # 类型：函数 `fake_fetch`。
+        # 目的：实现 `fake_fetch` 对应的单一职责，供模块内或外部调用
+        # 输入：`url`、`timeout`，默认 `8.0`。
+        # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+        # 副作用：函数体直接调用 `FetchResult`、`time.time`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+        # 实现：返回结果；关键分支和回退以函数体为准。
+        # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
         def fake_fetch(url, timeout=8.0):
             return FetchResult(url, 200, BODIES[url], None, None, time.time(), None)
 

@@ -1,4 +1,12 @@
-﻿[CmdletBinding()]
+﻿# --- 蚁巢 PowerShell 源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 命名格式：函数使用 Verb-Noun；参数和局部变量使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 主要实现逻辑：按 PowerShell 管道和 AST/文件 API 顺序执行；函数前的说明解释局部输入、输出与副作用。
+# 方案优势：参数化 PowerShell 脚本可直接调用系统 API，同时保留类型校验和结构化错误处理；
+# 相比外部拼装命令字符串，显式参数和原生命令更容易审计、排错和跨 PowerShell 版本验证。
+[CmdletBinding()]
 param()
 
 # 本脚本验证“蚁巢”当前品牌、入口、图标和技术兼容边界。
@@ -12,17 +20,41 @@ $PackageRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $failures = [System.Collections.Generic.List[string]]::new()
 
 # 记录品牌契约失败，继续检查其余项目以便一次看到全部问题。
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Add-Failure` 对应的单一 PowerShell 职责
+# 输入：`Message`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Add-Failure([string]$Message) {
     $failures.Add($Message)
     Write-Host "[失败] $Message" -ForegroundColor Red
 }
 
 # 记录通过项，便于发布日志直接审计。
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Add-Pass` 对应的单一 PowerShell 职责
+# 输入：`Message`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Add-Pass([string]$Message) {
     Write-Host "[通过] $Message" -ForegroundColor Green
 }
 
 # 读取 UTF-8 文本；缺失文件按失败处理并返回空字符串，保证后续检查可继续执行。
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Read-RequiredText` 对应的单一 PowerShell 职责
+# 输入：`RelativePath`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Join-Path`、`Test-Path`、`Add-Failure`、`Get-Content`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、返回结果。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Read-RequiredText([string]$RelativePath) {
     $path = Join-Path $PackageRoot $RelativePath
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
@@ -33,10 +65,10 @@ function Read-RequiredText([string]$RelativePath) {
 }
 
 $version = (Read-RequiredText 'VERSION').Trim()
-if ($version -eq '2.0.1') {
-    Add-Pass '版本号已升级到 2.0.1'
+if ($version -eq '2.1.0') {
+    Add-Pass '版本号已升级到 2.1.0'
 } else {
-    Add-Failure "版本号应为 2.0.1，实际为：$version"
+    Add-Failure "版本号应为 2.1.0，实际为：$version"
 }
 
 $branding = Read-RequiredText 'docs\brand\GUIDELINES.md'
@@ -156,7 +188,7 @@ $required = @(
     'Uninstall-AntNest.cmd',
     'installer\scripts\Install-AntNest.ps1',
     'installer\scripts\Uninstall-AntNest.ps1',
-    'docs\releases\notes\v2.0.1.md',
+    'docs\releases\notes\v2.1.0.md',
     'docs\brand\antnest-mark.svg',
     'docs\brand\antnest-mark-1024.png',
     'docs\brand\antnest-github-social-preview.svg',

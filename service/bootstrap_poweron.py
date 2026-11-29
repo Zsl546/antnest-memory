@@ -14,6 +14,16 @@
   python C:\\neuro-brain-service\\bootstrap_poweron.py --only project,verify
   python C:\\neuro-brain-service\\bootstrap_poweron.py --only verify
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：【档0·通电】把主库按画像投影到 5 个环境脑，并提供只读汇总。 约束（与「一个事实只写一处」对齐）： - 主库 data/memory.db 是 source of truth，全程只读，绝不修改。 - 4 个在线环境脑按「画像认领 + 内容哈希确定性分片」各拿**互不重叠**的子集， 避免 9 库全量复制导致 RRF 去重后候选恒为 8。 - global 是只读广播源（cycle_a 默认排除、不呈递），存全量索引投影， 因此不会在融合里与主库重复；每条带 source
+# 主要实现逻辑：先加载依赖与符号，定义 5 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import argparse
@@ -49,6 +59,15 @@ CREATE INDEX IF NOT EXISTS idx_env_proj_source ON env_projection(source_mem_id);
 """
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_align_env`。
+# 目的：封装内部步骤 `_align_env`，限制实现细节的可见范围
+# 输入：无显式参数。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `os.environ.setdefault`、`str`、`sys.path.insert`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _align_env() -> None:
     os.environ.setdefault("PYTHONPATH", str(PROJECT_ROOT))
     os.environ["NO_PROXY"] = "*"
@@ -57,10 +76,28 @@ def _align_env() -> None:
         sys.path.insert(0, str(PROJECT_ROOT))
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_sha256`。
+# 目的：封装内部步骤 `_sha256`，限制实现细节的可见范围
+# 输入：`text`（str）。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `hashlib.sha256(text.encode('utf-8')).hexdigest`、`hashlib.sha256`、`text.encode`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `stage_project`。
+# 目的：实现 `stage_project` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `_align_env`、`HubConfig`、`tuple`、`sqlite3.connect`、`MAIN_DB.as_posix`、`dict`、`src.execute`、`src.close` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def stage_project() -> dict:
     from orchestrator.hub_config import ENVIRONMENTS, HubConfig
 
@@ -135,6 +172,15 @@ def stage_project() -> dict:
     return out
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `stage_verify`。
+# 目的：实现 `stage_verify` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `sqlite3.connect`、`MAIN_DB.as_posix`、`str`、`src.execute("SELECT COUNT(*) FROM memories WHERE status='active'").fetchone`、`src.execute`、`src.execute("SELECT COUNT(*) FROM cortex_event_log WHERE kind='cycle_a'").fetchone`、`src.execute('SELECT COUNT(*) FROM judge_audit_log').fetchone`、`src.execute('SELECT COUNT(*) FROM mem_feedback').fetchone` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def stage_verify() -> dict:
     src = sqlite3.connect(f"file:{MAIN_DB.as_posix()}?mode=ro", uri=True)
     src.row_factory = sqlite3.Row
@@ -171,6 +217,15 @@ def stage_verify() -> dict:
 STAGES = {"project": stage_project, "verify": stage_verify}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `argparse.ArgumentParser`、`ap.add_argument`、`ap.parse_args`、`_align_env`、`s.strip`、`args.only.split`、`errors.append`、`STAGES[name]` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def main() -> int:
     ap = argparse.ArgumentParser(prog="bootstrap_poweron")
     ap.add_argument("--only", default="project,verify",

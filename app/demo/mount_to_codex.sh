@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # ============================================================
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Bash 4+；依赖 codex CLI、项目 Python 3.11 与 TOML 解析。
+# 命名格式：变量使用大写下划线，函数使用 lower_snake_case，外部命令保留原标识符。
+# 文件目的：把生成配置中的 neuro-brain MCP 段幂等合并到 Codex 配置，并安全安装全局指令。
+# 主要实现逻辑：检测路径与工具 → 用 Python 按节替换 MCP 配置 → 备份后写入 → 分别处理 AGENTS.md → 输出验证命令。
+# 方案优势：按 TOML 语义只替换目标节，而不是覆盖整份配置；先写临时文件并比较内容，减少误伤用户配置并保证重复执行无副作用。
 # neuro-brain → codex CLI 一键挂载（幂等，可重复执行）
 # 用法：bash demo/mount_to_codex.sh
 # 可选：CODEX_HOME=/path/to/custom/codex bash demo/mount_to_codex.sh
@@ -18,8 +24,28 @@ CODEX_CFG="$CODEX_HOME_DIR/config.toml"
 CODEX_AGENTS="$CODEX_HOME_DIR/AGENTS.md"
 TS="$(date +%Y%m%d-%H%M%S)"
 
+# 函数说明：log
+# 目的：把普通进度写入标准输出。
+# 输入：位置参数 `$*`，由调用方拼接为一行文本。
+# 输出：以 `[mount]` 前缀输出到 stdout。
+# 副作用：仅写标准输出，不修改文件。
+# 优势：统一日志格式，相比散落 echo 更容易检索和重定向。
 log()  { printf '[mount] %s\n' "$*"; }
+
+# 函数说明：warn
+# 目的：输出不会立即中止流程的警告。
+# 输入：位置参数 `$*`。
+# 输出：以 `[mount] 注意：` 前缀写入 stderr。
+# 副作用：仅写标准错误流。
+# 优势：把告警与正常结果分流，便于调用方分别采集。
 warn() { printf '[mount] 注意：%s\n' "$*" >&2; }
+
+# 函数说明：die
+# 目的：输出致命错误并以非零状态终止脚本。
+# 输入：位置参数 `$*`。
+# 输出：stderr 文本；进程退出码 1。
+# 副作用：立即结束当前 shell 脚本，并触发 EXIT trap 清理临时文件。
+# 优势：集中定义失败语义，避免不同错误路径返回不一致退出码。
 die()  { printf '[mount] 错误：%s\n' "$*" >&2; exit 1; }
 
 # --- 1. codex CLI 探测 ---
@@ -40,6 +66,12 @@ mkdir -p "$CODEX_HOME_DIR"
 
 # --- 3. Python 行级合并：替换/注入同名段，保留用户其它 mcp_servers ---
 TMP_CFG="$CODEX_CFG.mount.$$.tmp"
+# 函数说明：cleanup
+# 目的：脚本退出时删除本次运行的临时配置。
+# 输入：无位置参数；读取脚本级变量 `$TMP_CFG`。
+# 输出：无正常输出。
+# 副作用：删除精确拼接出的临时文件，不触碰正式配置。
+# 优势：用 trap 保证成功和失败路径都会清理；相比在每个分支手写删除更不容易遗漏。
 cleanup() { rm -f "$TMP_CFG"; }
 trap cleanup EXIT
 

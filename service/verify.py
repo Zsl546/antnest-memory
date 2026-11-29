@@ -3,6 +3,16 @@
 使用项目虚拟环境 Python 运行：
   C:\...\neuro-brain\.venv\Scripts\python.exe <NEURO_SERVICE_ROOT>\verify.py
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：蚁巢本地桥接自检：端口连通性与 MCP stdio 握手。 使用项目虚拟环境 Python 运行： C:\... euro-brain\.venv\Scripts\python.exe <NEURO_SERVICE_ROOT> erify.py
+# 主要实现逻辑：先加载依赖与符号，定义 2 个顶层函数，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import asyncio
@@ -18,6 +28,15 @@ from paths import BRIDGE_PATH as BRIDGE, MAIN_DB, PROJECT_ROOT as ROOT, PYTHON_E
 PORTS = {"neo4j": 7687, "qdrant": 6333, "hindsight": 8888, "lore": 8765, "mos": 8001}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `check_ports`。
+# 目的：检查给定对象或状态是否满足约束
+# 输入：无显式参数。
+# 输出：返回类型声明为 `bool`。
+# 副作用：函数体直接调用 `PORTS.items`、`socket.create_connection`、`print`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def check_ports() -> bool:
     ok = True
     for name, port in PORTS.items():
@@ -30,6 +49,15 @@ def check_ports() -> bool:
     return ok
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：异步函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `check_ports`、`dict`、`env.update`、`str`、`os.environ.get`、`StdioServerParameters`、`stdio_client`、`ClientSession` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后上下文资源管理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 async def main() -> int:
     ports_ok = check_ports()
 

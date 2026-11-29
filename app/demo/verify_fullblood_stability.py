@@ -4,6 +4,16 @@
 用法：.venv/bin/python demo/verify_fullblood_stability.py
 所有 DB 落在 tempfile.mkdtemp()，不触碰 data/ 与 ~/.neuro-brain。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：满血稳定性实验（临时库、零污染）：重复运行 / 并发 / 去重竞争 / 内存 / TTL 水位。 用法：.venv/bin/python demo/verify_fullblood_stability.py 所有 DB 落在 tempfile.mkdtemp()，不触碰 data/ 与 ~/.neuro-brain。
+# 主要实现逻辑：先加载依赖与符号，定义 7 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 import os
 import sys
 import json
@@ -33,6 +43,15 @@ NOISE = "嗯"
 results = {}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `rss_kb`。
+# 目的：实现 `rss_kb` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `open`、`int`、`f.read().split`、`f.read`、`os.sysconf`、`resource.getrusage`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def rss_kb():
     try:
         with open("/proc/self/statm") as f:
@@ -41,6 +60,15 @@ def rss_kb():
         return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `exp_repeat`。
+# 目的：重复 N 次核心闭环（每轮独立临时库），观察偶发 FAIL / 状态泄漏 / 库膨胀。 注：首版用同一个库重复跑，第 2 轮起 C1 变 duplicate 属测试夹具错误（非系统缺陷）， 已修正为每轮独立 db_path，保持每轮初始条件一致。
+# 输入：`n`，默认 `20`。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `range`、`os.path.join`、`NeuroBrain`、`brain.remember`、`brain.recall`、`len`、`statuses.append`、`details.append` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def exp_repeat(n=20):
     """重复 N 次核心闭环（每轮独立临时库），观察偶发 FAIL / 状态泄漏 / 库膨胀。
 
@@ -70,12 +98,30 @@ def exp_repeat(n=20):
     }
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `exp_concurrency`。
+# 目的：并发写不同内容 + 并发读；检查无异常、无锁死、库完整。
+# 输入：`workers`，默认 `100`。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `NeuroBrain`、`range`、`time.time`、`ThreadPoolExecutor`、`ex.submit`、`as_completed`、`f.result`、`errors.append` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后上下文资源管理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def exp_concurrency(workers=100):
     """并发写不同内容 + 并发读；检查无异常、无锁死、库完整。"""
     brain = NeuroBrain()
     contents = [f"并发写入测试条目{i}：团队决定采用方案{i % 7}提升检索吞吐" for i in range(workers)]
     errors, stored = [], []
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `w`。
+    # 目的：实现 `w` 对应的单一职责，供模块内或外部调用
+    # 输入：`c`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `brain.remember`、`type`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def w(c):
         try:
             r = brain.remember(c, skip_dedup=True)
@@ -83,6 +129,15 @@ def exp_concurrency(workers=100):
         except Exception as e:
             return None, f"{type(e).__name__}: {e}"
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `rd`。
+    # 目的：实现 `rd` 对应的单一职责，供模块内或外部调用
+    # 输入：`q`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `len`、`brain.recall`、`type`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def rd(q):
         try:
             return len(brain.recall(q)), None
@@ -108,12 +163,30 @@ def exp_concurrency(workers=100):
     }
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `exp_dedup_race`。
+# 目的：并发写【完全相同】内容：理想结果 1 stored + (N-1) duplicate。
+# 输入：`workers`，默认 `50`。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `NeuroBrain`、`threading.Barrier`、`ThreadPoolExecutor`、`ex.map`、`w_sync`、`range`、`errors.append`、`out.append` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后上下文资源管理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def exp_dedup_race(workers=50):
     """并发写【完全相同】内容：理想结果 1 stored + (N-1) duplicate。"""
     brain = NeuroBrain()
     same = "去重竞态验证：团队统一使用 Redis 作为会话缓存层并持续优化性能表现"
     out, errors = [], []
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `w`。
+    # 目的：实现 `w` 对应的单一职责，供模块内或外部调用
+    # 输入：无显式参数。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `brain.remember`、`type`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def w():
         try:
             return brain.remember(same).status, None
@@ -122,6 +195,15 @@ def exp_dedup_race(workers=50):
 
     bar = threading.Barrier(workers)
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `w_sync`。
+    # 目的：实现 `w_sync` 对应的单一职责，供模块内或外部调用
+    # 输入：无显式参数。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `bar.wait`、`w`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def w_sync():
         bar.wait()
         return w()
@@ -137,6 +219,15 @@ def exp_dedup_race(workers=50):
     }
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `exp_memory`。
+# 目的：长循环 RSS 趋势（当前 RSS，非峰值）。
+# 输入：`rounds`，默认 `30`、`per_round`，默认 `50`。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `NeuroBrain`、`rss_kb`、`range`、`brain.remember`、`rss.append`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def exp_memory(rounds=30, per_round=50):
     """长循环 RSS 趋势（当前 RSS，非峰值）。"""
     brain = NeuroBrain()
@@ -152,6 +243,15 @@ def exp_memory(rounds=30, per_round=50):
     }
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `exp_ttl`。
+# 目的：固定时钟：首次基线 / 未到期不跑 / 过期补跑一次 / 再调用不重复跑。
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `sqlite3.connect`、`os.path.join`、`tconn.execute`、`tconn.commit`、`TtlSelfHealConfig`、`catch_up`、`tconn.close`、`len` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def exp_ttl():
     """固定时钟：首次基线 / 未到期不跑 / 过期补跑一次 / 再调用不重复跑。"""
     from orchestrator.hardening.ttl_selfheal import catch_up, TtlSelfHealConfig, status
@@ -162,6 +262,15 @@ def exp_ttl():
     FIXED = 1_700_000_000.0
     calls = []
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `review_fn`。
+    # 目的：根据规则和证据生成审核结论
+    # 输入：`now`，默认 `None`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `calls.append`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def review_fn(now=None):
         calls.append(now)
         return {"reviewed": True, "now": now}
@@ -179,6 +288,15 @@ def exp_ttl():
     }
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `exp_repeat`、`exp_concurrency`、`exp_dedup_race`、`exp_memory`、`exp_ttl`、`print`、`json.dumps`、`shutil.rmtree`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def main():
     exp_repeat(20)
     exp_concurrency(100)

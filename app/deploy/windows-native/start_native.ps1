@@ -1,25 +1,11 @@
-﻿#Requires -Version 5.1
-# ============================================================
-# neuro-brain Windows 原生满血部署 · 步骤 2/3：一键启动（零 Docker / 零虚拟化）
-#
-# 启动顺序：Neo4j(7687) → Qdrant(6333) → hindsight(8888) → lore(8765) → mos(8001)
-# 每个服务用独立 venv 的解释器，Start-Process 后台运行，PID 写入 <root>\.pids\，
-# 日志写入 <root>\logs\<service>.out.log / .err.log。
-#
-# 用法：
-#   powershell -ExecutionPolicy ByPass -File .\deploy\windows-native\start_native.ps1
-#   powershell -ExecutionPolicy ByPass -File .\deploy\windows-native\start_native.ps1 -Stop
-#   powershell -ExecutionPolicy ByPass -File .\deploy\windows-native\start_native.ps1 `
-#       -Neo4jHome 'D:\neo4j' -QdrantExe 'D:\qdrant\qdrant.exe'
-#
-# 注意：
-#  - PowerShell 5.1 的 Start-Process 没有 -Environment 参数，故环境变量在脚本进程内
-#    Process 作用域设置后再启动子进程（子进程继承）。若用 codex 启动 MCP，
-#    需把这些 NEURO_* /引擎 URL 变量写进 codex 的 config.toml env（见 README）。
-#  - Neo4j / Qdrant 为手动安装的原生程序，路径可用参数覆盖。
-#  - 编排器只认 8888/8765/8001 三个 HTTP 端点，对面是原生进程还是容器无差别。
-#  - 如实标注：脚本在 Linux 沙箱生成，未在 Windows 实机运行；首跑输出为准。
-# ============================================================
+﻿# --- 蚁巢 PowerShell 源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 命名格式：函数使用 Verb-Noun；参数和局部变量使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 主要实现逻辑：按 PowerShell 管道和 AST/文件 API 顺序执行；函数前的说明解释局部输入、输出与副作用。
+# 方案优势：参数化 PowerShell 脚本可直接调用系统 API，同时保留类型校验和结构化错误处理；
+# 相比外部拼装命令字符串，显式参数和原生命令更容易审计、排错和跨 PowerShell 版本验证。
 param(
     [string]$ProjectRoot = (Join-Path $PSScriptRoot '..\..'),
     [switch]$Stop,
@@ -32,10 +18,50 @@ param(
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Info` 对应的单一 PowerShell 职责
+# 输入：`m`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Info { param([string]$m) Write-Host ("       " + $m) -ForegroundColor DarkGray }
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Ok` 对应的单一 PowerShell 职责
+# 输入：`m`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Ok   { param([string]$m) Write-Host ("[通过] " + $m) -ForegroundColor Green }
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Warn` 对应的单一 PowerShell 职责
+# 输入：`m`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Warn { param([string]$m) Write-Host ("[注意] " + $m) -ForegroundColor Yellow }
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Bad` 对应的单一 PowerShell 职责
+# 输入：`m`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Bad  { param([string]$m) Write-Host ("[失败] " + $m) -ForegroundColor Red }
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Head` 对应的单一 PowerShell 职责
+# 输入：`m`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Head { param([string]$m) Write-Host ("`n=== " + $m + " ===") -ForegroundColor Cyan }
 
 try {
@@ -50,17 +76,41 @@ $LogRoot  = Join-Path $ProjectRoot 'logs'
 $ModelDir = Join-Path $ProjectRoot 'models\minilm-onnx'
 $OnnxFile = Join-Path $ModelDir 'onnx\model_quantized.onnx'
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：设置目标状态或配置（函数 `Set-Env`）
+# 输入：`Name`（String）、`Value`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体未发现显式命令调用；副作用主要来自变量赋值或 PowerShell 表达式求值。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：把目标选择和副作用集中在一个函数中，便于校验参数、复用调用并统一错误处理；相比散落命令更容易审计影响范围。
 function Set-Env {
     param([string]$Name, [string]$Value)
     [Environment]::SetEnvironmentVariable($Name, $Value, 'Process')
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Save-Pid` 对应的单一 PowerShell 职责
+# 输入：`Name`（String）、`Id`（Int32）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `New-Item`、`Out-Null`、`Join-Path`、`New-Object`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Save-Pid {
     param([string]$Name, [int]$Id)
     New-Item -ItemType Directory -Path $PidRoot -Force | Out-Null
     [System.IO.File]::WriteAllText((Join-Path $PidRoot "$Name.pid"), "$Id", (New-Object System.Text.UTF8Encoding($false)))
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：启动服务或执行主流程（函数 `Start-ServiceProcess`）
+# 输入：`Name`（String）、`FilePath`（String）、`ArgumentList`（String[]）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Join-Path`、`Test-Path`、`New-Item`、`Out-Null`、`Where-Object`、`Start-Process`、`Save-Pid`、`Ok` 等；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、异常捕获与回退、返回结果。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Start-ServiceProcess {
     param(
         [string]$Name,
@@ -94,6 +144,14 @@ function Start-ServiceProcess {
     }
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：检查条件并返回可通过性（函数 `Test-HttpOk`）
+# 输入：`Port`（Int32）、`Paths`（String[]）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Get-Command`、`Invoke-WebRequest`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、异常捕获与回退、返回结果。
+# 优势：把检查条件封装成可复用函数，失败边界清楚；相比把断言写进长脚本，便于单独执行和定位回归。
 function Test-HttpOk {
     param([int]$Port, [string[]]$Paths)
     foreach ($p in $Paths) {

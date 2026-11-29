@@ -5,6 +5,16 @@
       零污染生产 data/knowledge-base 与 ~/.neuro-brain。
 逐条打印 PASS/FAIL + 证据，末尾 X/Y PASS，失败退出码 1。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：输出回写契约 — 验收脚本（§22 A1–A13）。 纪律：固定时钟 + 临时目录 + 依赖注入（mock judge/风险策略）； 零污染生产 data/knowledge-base 与 ~/.neuro-brain。 逐条打印 PASS/FAIL + 证据，末尾 X/Y PASS，失败退出码 1。
+# 主要实现逻辑：先加载依赖与符号，定义 20 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import json
@@ -36,11 +46,29 @@ WORKSPACE = Path(tempfile.mkdtemp(prefix="out-bridge-verify-"))
 RESULT: list[tuple[str, bool, str]] = []
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `check`。
+# 目的：检查给定对象或状态是否满足约束
+# 输入：`name`（str）、`ok`（bool）、`evidence`（str），默认 `''`。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `RESULT.append`、`bool`、`print`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def check(name: str, ok: bool, evidence: str = "") -> None:
     RESULT.append((name, bool(ok), evidence))
     print(f"{'PASS' if ok else 'FAIL'} | {name}" + (f" | {evidence}" if evidence else ""))
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `fresh`。
+# 目的：实现 `fresh` 对应的单一职责，供模块内或外部调用
+# 输入：`name`（str）。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `p.mkdir`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def fresh(name: str) -> str:
     p = WORKSPACE / name
     p.mkdir(parents=True, exist_ok=True)
@@ -56,14 +84,41 @@ CONTENT_LONG = (
 )
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `mock_judge_factory`。
+# 目的：构造 judge.py 风格 (prefix, tail)->str 回调，返回固定 标签|置信度。
+# 输入：`label`（str）、`conf`（float），默认 `0.9`、`reason`（str），默认 `'judge 裁决'`。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+# 实现：调用或断言，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def mock_judge_factory(label: str, conf: float = 0.9, reason: str = "judge 裁决"):
     """构造 judge.py 风格 (prefix, tail)->str 回调，返回固定 标签|置信度。"""
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `judge`。
+    # 目的：实现 `judge` 对应的单一职责，供模块内或外部调用
+    # 输入：`prefix`（str）、`tail`（str）。
+    # 输出：返回类型声明为 `str`。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def judge(prefix: str, tail: str) -> str:
         return f"{label}|{conf}"
     judge._reason = reason                                       # type: ignore[attr-defined]
     return judge
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `make_registry`。
+# 目的：构造测试夹具、临时对象或可复用实例
+# 输入：`root`（str）、关键字参数 `judge`，默认 `None`。
+# 输出：返回类型声明为 `ProjectBrainRegistry`。
+# 副作用：函数体直接调用 `ProjectSpec`、`ProjectBrainRegistry`、`ProjectBrainPolicy`、`LocalFSBackend`、`KnowledgeBaseManager`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def make_registry(root: str, *, judge=None) -> ProjectBrainRegistry:
     specs = {SLUG: ProjectSpec(slug=SLUG, folder_node_id=SLUG, title="Alpha")}
     from orchestrator.library_bridge import LocalFSBackend
@@ -79,6 +134,15 @@ def make_registry(root: str, *, judge=None) -> ProjectBrainRegistry:
     return reg
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `make_bridge`。
+# 目的：构造测试夹具、临时对象或可复用实例
+# 输入：`root`（str）、关键字参数 `judge`，默认 `None`、关键字参数 `policy`，默认 `None`、关键字参数 `cortex`，默认 `None`、关键字参数 `conflict_fn`，默认 `None`。
+# 输出：返回类型声明为 `tuple[OutputBridge, ProjectBrainRegistry]`。
+# 副作用：函数体直接调用 `make_registry`、`ProjectAwareCortex`、`HubConfig`、`fresh`、`Path`、`OutputBridge`、`reg.make_brain`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def make_bridge(root: str, *, judge=None, policy=None, cortex=None,
                 conflict_fn=None) -> tuple[OutputBridge, ProjectBrainRegistry]:
     reg = make_registry(root, judge=judge)
@@ -90,6 +154,15 @@ def make_bridge(root: str, *, judge=None, policy=None, cortex=None,
     return br, reg
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `end_of_script`。
+# 目的：实现 `end_of_script` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `shutil.rmtree`、`sum`、`len`、`print`、`sys.exit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def end_of_script():
     try:
         shutil.rmtree(WORKSPACE, ignore_errors=True)
@@ -103,6 +176,15 @@ def end_of_script():
 
 
 # ---------------- A1 三向同步 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a1`。
+# 目的：实现 `a1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `make_bridge`、`fresh`、`mock_judge_factory`、`br.submit`、`OutputSubmission`、`set(['storage', 'summary', 'review']).issubset`、`set`、`ack.storage.get` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a1():
     br, _ = make_bridge(fresh("a1"), judge=mock_judge_factory("PASS", 0.95))
     ack = br.submit(OutputSubmission(CONTENT_OK, SLUG, "fact", False, TASK))
@@ -115,6 +197,15 @@ def a1():
 
 
 # ---------------- A2 ROUTINE + judge PASS → 自动落库 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a2`。
+# 目的：实现 `a2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `make_bridge`、`fresh`、`mock_judge_factory`、`br.submit`、`OutputSubmission`、`check`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a2():
     br, reg = make_bridge(fresh("a2"), judge=mock_judge_factory("PASS", 0.95))
     ack = br.submit(OutputSubmission(CONTENT_OK, SLUG, "fact", False, TASK))
@@ -125,6 +216,15 @@ def a2():
 
 
 # ---------------- A3 处理不了升级（4 种）----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a3`。
+# 目的：实现 `a3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `mock_judge_factory`、`(_ for _ in ()).throw`、`RuntimeError`、`enumerate`、`make_bridge`、`fresh`、`br.submit`、`OutputSubmission` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后循环处理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a3():
     cases = [
         ("judge=None", None, 0.0, EscalationReason.NO_JUDGE.value),
@@ -143,6 +243,15 @@ def a3():
 
 
 # ---------------- A4 高危升级 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a4`。
+# 目的：实现 `a4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `enumerate`、`make_bridge`、`fresh`、`mock_judge_factory`、`br.submit`、`OutputSubmission`、`bool`、`check`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后循环处理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a4():
     variants = [
         ("commitment", "commitment", False, CONTENT_LONG),
@@ -161,6 +270,15 @@ def a4():
 
 
 # ---------------- A5 语义冲突升级 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a5`。
+# 目的：实现 `a5` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `fresh`、`make_bridge`、`mock_judge_factory`、`reg.make_brain`、`brain.promote`、`br2.submit`、`OutputSubmission`、`check` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a5():
     root = fresh("a5")
     br, reg = make_bridge(root, judge=mock_judge_factory("PASS", 0.95))
@@ -180,6 +298,15 @@ def a5():
 
 
 # ---------------- A6 审计完整 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a6`。
+# 目的：实现 `a6` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `fresh`、`make_bridge`、`mock_judge_factory`、`br.submit`、`OutputSubmission`、`reg.make_brain`、`brain.manager.audit_log`、`bool` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a6():
     root = fresh("a6")
     br, reg = make_bridge(root, judge=mock_judge_factory("PASS", 0.95))
@@ -194,6 +321,15 @@ def a6():
 
 
 # ---------------- A7 隔离断言 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a7`。
+# 目的：实现 `a7` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `make_bridge`、`fresh`、`mock_judge_factory`、`br.isolation_status`、`br.cortex.status`、`st.get`、`check`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a7():
     br, _ = make_bridge(fresh("a7"), judge=mock_judge_factory("PASS", 0.9))
     iso = br.isolation_status()
@@ -207,6 +343,15 @@ def a7():
 
 
 # ---------------- A8 旧行为零退化（旧断言 + dispatch）----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a8`。
+# 目的：实现 `a8` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `getattr`、`isinstance`、`t.get`、`make_bridge`、`fresh`、`cx.broadcast`、`cx.cycle_a`、`cx.review` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a8():
     from orchestrator.mcp_server import TOOLS, dispatch
     names = [getattr(t, "name", None) or (t.get("name") if isinstance(t, dict) else None) for t in TOOLS]
@@ -225,6 +370,15 @@ def a8():
 
 
 # ---------------- A9 无 project 降级 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a9`。
+# 目的：实现 `a9` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `make_bridge`、`fresh`、`mock_judge_factory`、`br.submit`、`OutputSubmission`、`any`、`check`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a9():
     br, _ = make_bridge(fresh("a9"), judge=mock_judge_factory("PASS", 0.9))
     ack = br.submit(OutputSubmission(CONTENT_LONG, "no-such-project", "fact", False, TASK))
@@ -234,6 +388,15 @@ def a9():
 
 
 # ---------------- A10 防污染过门（噪音被 gate 拦）----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a10`。
+# 目的：实现 `a10` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_bridge`、`fresh`、`mock_judge_factory`、`br.submit`、`OutputSubmission`、`noise.storage.get`、`check`、`br2.submit` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a10():
     br, _ = make_bridge(fresh("a10"), judge=mock_judge_factory("PASS", 0.95))
     noise = br.submit(OutputSubmission("嗯嗯", SLUG, "fact", False, TASK))
@@ -246,6 +409,15 @@ def a10():
     # 注入文本不改写 judge 判定：审核调用的前缀应来自 criteria，输出在 untrusted tail。
     # judge 会被审核 + 摘要各调用一次，收集全部调用，命中"审核前缀"那次即可。
     calls: list[tuple[str, str]] = []
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `judge`。
+    # 目的：实现 `judge` 对应的单一职责，供模块内或外部调用
+    # 输入：`p`、`t`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `calls.append`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def judge(p, t):
         calls.append((p, t))
         return "PASS|0.9"
@@ -261,6 +433,15 @@ def a10():
 
 
 # ---------------- A11 幂等 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a11`。
+# 目的：实现 `a11` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `make_bridge`、`fresh`、`mock_judge_factory`、`OutputSubmission`、`br.submit`、`br.stats`、`check`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a11():
     br, _ = make_bridge(fresh("a11"), judge=mock_judge_factory("PASS", 0.95))
     sub = OutputSubmission(CONTENT_OK + " 幂等用例", SLUG, "fact", False, TASK)
@@ -273,6 +454,15 @@ def a11():
 
 
 # ---------------- A12 无 judge 如实 NEED_HUMAN + 抽取式摘要标注 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a12`。
+# 目的：实现 `a12` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `make_bridge`、`fresh`、`br.submit`、`OutputSubmission`、`ack.summary.get`、`check`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a12():
     br, _ = make_bridge(fresh("a12"), judge=None)
     ack = br.submit(OutputSubmission(CONTENT_LONG, SLUG, "fact", False, TASK))
@@ -285,6 +475,15 @@ def a12():
 
 
 # ---------------- A13 正向流双通道 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a13`。
+# 目的：实现 `a13` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `fresh`、`LocalFSBackend`、`backend.clip`、`make_registry`、`ProjectAwareCortex`、`HubConfig`、`OutputBridge`、`reg.make_brain` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a13():
     root = fresh("a13")
     from orchestrator.library_bridge import LocalFSBackend
@@ -304,6 +503,15 @@ def a13():
           f"guidance.source={g.get('source')}, push={g.get('push')}, output_n={len(g.get('output',[]))}, direct_keys={list(direct)[:3]}")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `fn`、`check`、`type`、`str`、`end_of_script`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：循环处理，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def main():
     for fn in (a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13):
         try:

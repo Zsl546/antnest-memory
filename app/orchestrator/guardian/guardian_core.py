@@ -10,6 +10,16 @@ GuardianHub 是唯一权威观察者 / 幂等入口：
 铁律：观测代码任何异常全吞，只标 observer_degraded；绝不改变业务返回/异常；
 绝不写生产表；L2/L3 无审计数据时如实标 insufficient_signal，不伪造判定。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：守护检测引擎（R1 设计 §2.4 / §3 / §8）。 GuardianHub 是唯一权威观察者 / 幂等入口： - enter_call/exit_call：contextvars 贯穿同一次逻辑调用的 call_id； - observe：call_id 幂等 ledger（有界 LRU）+ 环形缓冲 + 可选落库 + 同步检测； - 四类检测：error(E1-E3)、block(B1-B5)、loop(L1-L5)、信号监听； - 误报抑制七条防线（§3.6）逐一
+# 主要实现逻辑：先加载依赖与符号，定义 1 个类，定义 3 个顶层函数，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import collections
@@ -45,6 +55,15 @@ _REDACT_PATTERNS = (
 )
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `redact`。
+# 目的：脱敏：只用于错误详情，args 原文永不入观测（只存 digest + bytes）。
+# 输入：`text`（str）。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `str`、`pattern.sub`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def redact(text: str) -> str:
     """脱敏：只用于错误详情，args 原文永不入观测（只存 digest + bytes）。"""
     out = str(text)
@@ -53,18 +72,54 @@ def redact(text: str) -> str:
     return out
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `canonical_args`。
+# 目的：实现 `canonical_args` 对应的单一职责，供模块内或外部调用
+# 输入：`args`（Any）。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `json.dumps`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def canonical_args(args: Any) -> str:
     return json.dumps(args if args is not None else {}, sort_keys=True,
                       ensure_ascii=False, default=str)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_digest`。
+# 目的：封装内部步骤 `_digest`，限制实现细节的可见范围
+# 输入：`text`（str）、`n`（int），默认 `16`。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `hashlib.sha256(text.encode('utf-8', 'replace')).hexdigest`、`hashlib.sha256`、`text.encode`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _digest(text: str, n: int = 16) -> str:
     return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:n]
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `GuardianHub`。
+# 目的：唯一观察者实例。所有方法对业务异常免疫（内部 self-heal / fail-safe）。
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体直接调用 `GuardianConfig`、`clock`、`collections.OrderedDict`、`collections.deque`、`max`、`int`、`set`、`threading.RLock` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 class GuardianHub:
     """唯一观察者实例。所有方法对业务异常免疫（内部 self-heal / fail-safe）。"""
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `__init__`。
+    # 目的：初始化对象依赖、内部状态和运行所需资源
+    # 输入：实例自身、`cfg`（GuardianConfig | None），默认 `None`、关键字参数 `conn`（sqlite3.Connection | None），默认 `None`、关键字参数 `now_fn`，默认 `None`、关键字参数 `brain`，默认 `None`。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `GuardianConfig`、`clock`、`collections.OrderedDict`、`collections.deque`、`max`、`int`、`set`、`threading.RLock` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备；关键分支和回退以函数体为准。
+    # 优势：把依赖装配集中在初始化阶段，调用方无需重复构造内部对象；相比在每次方法调用时临时创建，生命周期更容易控制。
     def __init__(self, cfg: GuardianConfig | None = None, *,
                  conn: sqlite3.Connection | None = None, now_fn=None, brain=None):
         self.cfg = cfg if cfg is not None else GuardianConfig()
@@ -122,6 +177,15 @@ class GuardianHub:
         self._threads: dict[str, threading.Thread] = {}
         self._started = False
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `is_detector_paused`。
+    # 目的：实现 `is_detector_paused` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`name`（str）。
+    # 输出：返回类型声明为 `bool`。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def is_detector_paused(self, name: str) -> bool:
         return (name in self._paused_detectors or
                 f"loop.{name}" in self._paused_detectors or
@@ -129,9 +193,27 @@ class GuardianHub:
 
     # ---------------- 时钟 / 上下文 ----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `now`。
+    # 目的：实现 `now` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `float`。
+    # 副作用：函数体直接调用 `float`、`self.now_fn`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def now(self) -> float:
         return float(self.now_fn())
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `enter_call`。
+    # 目的：若上下文无 call_id 则分配单调 seq 并 set；返回可用于 reset 的 token。
+    # 输入：实例自身。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `_call_id_ctx.get`、`_call_id_ctx.set`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def enter_call(self):
         """若上下文无 call_id 则分配单调 seq 并 set；返回可用于 reset 的 token。"""
         cid = _call_id_ctx.get()
@@ -140,20 +222,56 @@ class GuardianHub:
             cid = self._seq
         return _call_id_ctx.set(cid)
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `exit_call`。
+    # 目的：实现 `exit_call` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`token`。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体直接调用 `_call_id_ctx.reset`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def exit_call(self, token) -> None:
         try:
             _call_id_ctx.reset(token)
         except Exception:
             pass
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `current_call_id`。
+    # 目的：实现 `current_call_id` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `_call_id_ctx.get`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def current_call_id(self):
         return _call_id_ctx.get()
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_mark_degraded`。
+    # 目的：封装内部步骤 `_mark_degraded`，限制实现细节的可见范围
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：状态准备；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _mark_degraded(self) -> None:
         self._observer_degraded = True
 
     # ---------------- 观测入口 ----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `observe`。
+    # 目的：统一幂等观测入口。同 call_id 只落一条；任何异常 fail-safe 吞掉。
+    # 输入：实例自身、关键字参数 `tool`（str）、关键字参数 `args`（dict）、关键字参数 `latency_ms`（float）、关键字参数 `outcome`（str）、关键字参数 `exc`（BaseException | None），默认 `None`、关键字参数 `source`（str），默认 `''`。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体直接调用 `_call_id_ctx.get`、`_call_id_ctx.set`、`self._seen.move_to_end`、`self.now`、`len`、`self._seen.popitem`、`float`、`max` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后条件分支，然后状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def observe(self, *, tool: str, args: dict, latency_ms: float,
                 outcome: str, exc: BaseException | None = None,
                 source: str = "") -> None:
@@ -215,6 +333,15 @@ class GuardianHub:
                 except Exception:
                     pass
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_build_record`。
+    # 目的：封装内部步骤 `_build_record`，限制实现细节的可见范围
+    # 输入：实例自身、`tool`、`args`、`latency_ms`、`outcome`、`exc`、`source`。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self.now`、`canonical_args`、`_digest`、`len`、`canonical.encode`、`type`、`str`、`redact` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _build_record(self, tool, args, latency_ms, outcome, exc, source) -> dict:
         at = self.now()
         canonical = canonical_args(args)
@@ -250,6 +377,15 @@ class GuardianHub:
 
     # ---------------- incident 汇总 ----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_raise_incident`。
+    # 目的：封装内部步骤 `_raise_incident`，限制实现细节的可见范围
+    # 输入：实例自身、关键字参数 `kind`（str）、关键字参数 `subtype`（str）、关键字参数 `severity`（str）、关键字参数 `fingerprint`（str）、关键字参数 `title`（str）、关键字参数 `detail`（dict | None）、关键字参数 `at`（float）、关键字参数 `suppress`（float）。
+    # 输出：返回类型声明为 `dict | None`。
+    # 副作用：函数体直接调用 `gstore.upsert_incident`、`str`、`detail.get`、`gstore.find_incident`、`gstore.prune_incidents`、`int`、`rank.get`、`len` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _raise_incident(self, *, kind: str, subtype: str, severity: str,
                         fingerprint: str, title: str, detail: dict | None,
                         at: float, suppress: float) -> dict | None:
@@ -307,6 +443,15 @@ class GuardianHub:
 
     # ---------------- 热路径检测（error / B1 / L1 / L4 / L5）----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_evaluate_on_observation`。
+    # 目的：封装内部步骤 `_evaluate_on_observation`，限制实现细节的可见范围
+    # 输入：实例自身、`rec`（dict）。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体直接调用 `float`、`self.is_detector_paused`、`self._raise_incident`、`int`、`self._b1_consecutive.get`、`set`、`len`、`sum` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _evaluate_on_observation(self, rec: dict) -> None:
         try:
             at = float(rec["at"])
@@ -417,6 +562,15 @@ class GuardianHub:
 
     # ---------------- 采样信号（只读）+ B2/B3/B4/B5 + L2/L3 ----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `sample_signals`。
+    # 目的：只读采样 outbox/op_state/cortex 信号；失败退化为已知值不抛异常。 G8-1：整个采样周期持 DB 锁，与主线程 observe 落库串行化，避免同一 conn 上并发 execute/commit 破坏事务（内部 _raise_incident/_audit_anchor_rows 复用同一把 RLock，可重入）。
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self._sample_signals_impl`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def sample_signals(self) -> dict:
         """只读采样 outbox/op_state/cortex 信号；失败退化为已知值不抛异常。
 
@@ -427,6 +581,15 @@ class GuardianHub:
         with self._db_lock:
             return self._sample_signals_impl()
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_sample_signals_impl`。
+    # 目的：封装内部步骤 `_sample_signals_impl`，限制实现细节的可见范围
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self.now`、`len`、`sum`、`sorted`、`min`、`int`、`math.ceil`、`getattr` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _sample_signals_impl(self) -> dict:
         at = self.now()
         sig = self._signals
@@ -525,6 +688,15 @@ class GuardianHub:
             self._mark_degraded()
         return dict(sig)
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_probe_lock_once`。
+    # 目的：B2 锁探测：acquire(False) 成功立即释放；只读不改锁语义。
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体直接调用 `self.now`、`getattr`、`bool`、`st.acquire`、`st.release`、`float`、`self.is_detector_paused`、`int` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _probe_lock_once(self) -> None:
         """B2 锁探测：acquire(False) 成功立即释放；只读不改锁语义。"""
         at = self.now()
@@ -562,6 +734,15 @@ class GuardianHub:
                         "threshold_s": self.cfg.block.lock_hold_s},
                 at=at, suppress=self.cfg.error.suppress_window_s)
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_probe_engines_once`。
+    # 目的：主动探活：只读 HTTP GET；未启用引擎标 not_enabled，不发请求。
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体直接调用 `getattr`、`engines.items`、`url.rstrip`、`urllib.request.Request`、`urllib.request.urlopen`、`type`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后循环处理；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _probe_engines_once(self) -> None:
         """主动探活：只读 HTTP GET；未启用引擎标 not_enabled，不发请求。"""
         result: dict[str, Any] = {}
@@ -591,6 +772,15 @@ class GuardianHub:
                 result[name] = f"error:{type(e).__name__}"
         self._signals["probe"] = result
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_detect_audit_loops`。
+    # 目的：L2/L3：从 judge_audit_log / cortex_event_log 读信号；无数据标 insufficient_signal。
+    # 输入：实例自身、`at`（float）。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体直接调用 `self.is_detector_paused`、`self._audit_anchor_rows`、`int`、`groups.setdefault(anchor, []).append`、`groups.setdefault`、`groups.items`、`len`、`self._raise_incident`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后条件分支，然后状态准备；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _detect_audit_loops(self, at: float) -> None:
         """L2/L3：从 judge_audit_log / cortex_event_log 读信号；无数据标 insufficient_signal。"""
         if not self.cfg.loop.enabled or self.conn is None:
@@ -638,6 +828,15 @@ class GuardianHub:
             else:
                 self._audit_available["need_human"] = False
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_audit_anchor_rows`。
+    # 目的：返回 (anchor_hash, at) 列表；judge_audit_log + cortex_event_log 两源合并。
+    # 输入：实例自身、`label`（str）、`window_s`（int）、`at`（float）。
+    # 输出：返回类型声明为 `list[tuple[str, float]]`。
+    # 副作用：函数体直接调用 `self.conn.execute('SELECT subject_id, at FROM judge_audit_log WHERE label=? AND at>=?', (label, cutoff)).fetchall`、`self.conn.execute`、`out.append`、`str`、`float`、`self.conn.execute('SELECT payload, at, note FROM cortex_event_log WHERE kind=? AND at>=?', (kind, cutoff)).fetchall`、`isinstance`、`json.loads` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _audit_anchor_rows(self, label: str, window_s: int, at: float) -> list[tuple[str, float]]:
         """返回 (anchor_hash, at) 列表；judge_audit_log + cortex_event_log 两源合并。"""
         out: list[tuple[str, float]] = []
@@ -671,6 +870,15 @@ class GuardianHub:
 
     # ---------------- 后台线程（§3.7）----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `start_threads`。
+    # 目的：仅 install() 调用；幂等，daemon=True，单一 stop_event。
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self._threads_status`、`self._stop.clear`、`int`、`specs.append`、`max`、`threading.Thread`、`t.start`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后上下文资源管理，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def start_threads(self) -> dict:
         """仅 install() 调用；幂等，daemon=True，单一 stop_event。"""
         with self._threads_lock:
@@ -696,6 +904,15 @@ class GuardianHub:
             self._started = True
         return self._threads_status()
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_thread_body`。
+    # 目的：封装内部步骤 `_thread_body`，限制实现细节的可见范围
+    # 输入：实例自身、`name`（str）、`interval`（float）、`fn`。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体直接调用 `self._stop.is_set`、`fn`、`self._mark_degraded`、`self._stop.wait`、`max`、`float`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：循环处理；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _thread_body(self, name: str, interval: float, fn) -> None:
         while not self._stop.is_set():
             try:
@@ -704,6 +921,15 @@ class GuardianHub:
                 self._mark_degraded()   # 观测异常全吞
             self._stop.wait(max(0.05, float(interval)))
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_heartbeat_loop`。
+    # 目的：封装内部步骤 `_heartbeat_loop`，限制实现细节的可见范围
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体直接调用 `gstore.set_heartbeat`、`self._mark_degraded`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：条件分支；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _heartbeat_loop(self) -> None:
         if self.conn is not None:
             try:
@@ -714,6 +940,15 @@ class GuardianHub:
             except Exception:
                 self._mark_degraded()
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `stop`。
+    # 目的：幂等停止：置位 stop_event 并 join；daemon 兜底，绝不残留线程。
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体直接调用 `self._stop.set`、`list`、`self._threads.values`、`self._threads.clear`、`max`、`int`、`t.join`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后上下文资源管理，然后状态准备，然后循环处理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def stop(self) -> None:
         """幂等停止：置位 stop_event 并 join；daemon 兜底，绝不残留线程。"""
         with self._threads_lock:
@@ -728,6 +963,15 @@ class GuardianHub:
             except Exception:
                 pass
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_threads_status`。
+    # 目的：封装内部步骤 `_threads_status`，限制实现细节的可见范围
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _threads_status(self) -> dict:
         return {
             "heartbeat": "heartbeat" in self._threads,
@@ -738,6 +982,15 @@ class GuardianHub:
 
     # ---------------- 健康 / 查询（供工具层）----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `detector_coverage`。
+    # 目的：如实反映每个探测器覆盖：布尔=已开启且有信号；insufficient_signal=无数据。
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `bool`、`self.is_detector_paused`、`getattr`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def detector_coverage(self) -> dict:
         """如实反映每个探测器覆盖：布尔=已开启且有信号；insufficient_signal=无数据。"""
         loop = self.cfg.loop
@@ -760,6 +1013,15 @@ class GuardianHub:
             cov[f"loop.{key}"] = ("insufficient_signal" if (on and not avail) else on)
         return cov
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `incidents`。
+    # 目的：实现 `incidents` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、关键字参数 `kind`，默认 `'all'`、关键字参数 `state`，默认 `'open'`、关键字参数 `severity_min`，默认 `'info'`、关键字参数 `limit`，默认 `20`、关键字参数 `since`，默认 `None`。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `gstore.list_incidents`、`rank.get`、`sorted`、`len`、`self._mark_degraded`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def incidents(self, *, kind="all", state="open", severity_min="info",
                   limit=20, since=None) -> dict:
         try:
@@ -781,6 +1043,15 @@ class GuardianHub:
             self._mark_degraded()
             return {"total": 0, "items": [], "truncated": False}
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `health`。
+    # 目的：判断系统或组件是否处于健康状态
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `str`。
+    # 副作用：函数体直接调用 `self.incidents`、`any`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def health(self) -> str:
         open_items = self.incidents(state="open", limit=100)["items"]
         if any(r["severity"] == "critical" for r in open_items):
@@ -789,11 +1060,29 @@ class GuardianHub:
             return "at_risk"
         return "ok"
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `signals`。
+    # 目的：实现 `signals` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `dict`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def signals(self) -> dict:
         return dict(self._signals)
 
     # ---------------- 二次确认 token（进程内存 / TTL / 一次性）----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `issue_confirm`。
+    # 目的：实现 `issue_confirm` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、关键字参数 `action`（str）、关键字参数 `target`（str）、关键字参数 `params`（dict）。
+    # 输出：返回类型声明为 `str`。
+    # 副作用：函数体直接调用 `secrets.token_hex`、`str`、`json.dumps`、`self.now`、`int`、`self._reap_confirms`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def issue_confirm(self, *, action: str, target: str, params: dict) -> str:
         import secrets
         token = secrets.token_hex(16)
@@ -805,6 +1094,15 @@ class GuardianHub:
         self._reap_confirms()
         return token
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `consume_confirm`。
+    # 目的：实现 `consume_confirm` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`token`（str）、关键字参数 `action`（str）、关键字参数 `target`（str）、关键字参数 `params`（dict）。
+    # 输出：返回类型声明为 `bool`。
+    # 副作用：函数体直接调用 `self._reap_confirms`、`self._confirm_tokens.get`、`str`、`json.dumps`、`float`、`self.now`、`self._confirm_tokens.pop`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后条件分支，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def consume_confirm(self, token: str, *, action: str, target: str,
                         params: dict) -> bool:
         self._reap_confirms()
@@ -824,6 +1122,15 @@ class GuardianHub:
         self._confirm_tokens.pop(str(token), None)   # 一次性
         return True
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_reap_confirms`。
+    # 目的：封装内部步骤 `_reap_confirms`，限制实现细节的可见范围
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体直接调用 `self.now`、`self._confirm_tokens.items`、`float`、`r.get`、`self._confirm_tokens.pop`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后循环处理；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _reap_confirms(self) -> None:
         now = self.now()
         for tok in [t for t, r in self._confirm_tokens.items()

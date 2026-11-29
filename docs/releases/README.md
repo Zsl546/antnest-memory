@@ -1,6 +1,7 @@
 # 发布说明
 
 - [打包与发布流程](PACKAGING.md)
+- [v2.1.0](notes/v2.1.0.md)
 - [v2.0.1](notes/v2.0.1.md)
 - [v2.0.0](notes/v2.0.0.md)
 - [v1.0.0](notes/v1.0.0.md)

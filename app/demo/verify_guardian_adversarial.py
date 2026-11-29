@@ -13,6 +13,16 @@
 
 用法：.venv/bin/python demo/verify_guardian_adversarial.py   （全 PASS 退出码 0，否则 1）
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：内部守护系统（Guardian）· 独立对抗复验（P3 测试工程师独立设计，不照抄 43 条 AC）。 唯一权威规格：02-design/内部守护系统-设计-R1修订.md 独立性：断言、反例、压测参数均由测试工程师自行设计；不修改 verify_guardian.py 任何断言。 零污染：全部 tempfile + 注入 conn + 固定时钟 + 注入 brain；生产 data/ 与 ~/.neuro-brain 前后哈希断言不变。 五部分： A 稳定性竞态专项（R1
+# 主要实现逻辑：先加载依赖与符号，定义 4 个类，定义 14 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import hashlib
@@ -70,12 +80,30 @@ CREATE TABLE IF NOT EXISTS access_log (id INTEGER PRIMARY KEY AUTOINCREMENT, not
 """
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `check`。
+# 目的：检查给定对象或状态是否满足约束
+# 输入：`section`（str）、`name`（str）、`ok`（bool）、`evidence`（str），默认 `''`。
+# 输出：返回类型声明为 `bool`。
+# 副作用：函数体直接调用 `RESULTS.append`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def check(section: str, name: str, ok: bool, evidence: str = "") -> bool:
     status = "PASS" if ok else "FAIL"
     RESULTS.append((section, name, status, evidence))
     return ok
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `prod_hash`。
+# 目的：【Windows 兼容】原实现用 find|xargs sha256sum|sha256sum，Windows 无 GNU 工具链（且 find 语义不同），返回空串。改为纯 Python 等价：遍历 data/ 与 ~/.neuro-brain，按相对路径排序后逐文件 sha256，再对汇总串取 sha256。
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `os.path.join`、`os.path.expanduser`、`os.path.isdir`、`os.walk`、`hashlib.sha256(open(p, 'rb').read()).hexdigest`、`hashlib.sha256`、`open(p, 'rb').read`、`open` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def prod_hash():
     """【Windows 兼容】原实现用 find|xargs sha256sum|sha256sum，Windows 无 GNU
     工具链（且 find 语义不同），返回空串。改为纯 Python 等价：遍历 data/ 与
@@ -103,41 +131,167 @@ def prod_hash():
 H0 = prod_hash()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `FakeCfg`。
+# 目的：定义 `FakeCfg` 的数据结构、服务边界或对象行为
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体直接调用 `types.SimpleNamespace`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 class FakeCfg:
     enable_hindsight = enable_lore = enable_mos = False
     hindsight_url = lore_url = mos_url = ""
     fusion = types.SimpleNamespace(token_budget=1800)
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `degraded`。
+    # 目的：实现 `degraded` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def degraded(self): return True
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `TestBrain`。
+# 目的：定义 `TestBrain` 的数据结构、服务边界或对象行为
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体直接调用 `FakeCfg`、`types.SimpleNamespace`、`threading.RLock`、`self.calls.append`、`ValueError`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 class TestBrain:
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `__init__`。
+    # 目的：初始化对象依赖、内部状态和运行所需资源
+    # 输入：实例自身、`conn`、关键字参数 `fail_remember`，默认 `False`。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `FakeCfg`、`types.SimpleNamespace`、`threading.RLock`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备；关键分支和回退以函数体为准。
+    # 优势：把依赖装配集中在初始化阶段，调用方无需重复构造内部对象；相比在每次方法调用时临时创建，生命周期更容易控制。
     def __init__(self, conn, *, fail_remember=False):
         self.cfg = FakeCfg()
         self.store = types.SimpleNamespace(conn=conn, _lock=threading.RLock())
         self.hub = types.SimpleNamespace(_need_human=[], _pending=[])
         self.calls = []
         self.fail_remember = fail_remember
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `remember`。
+    # 目的：实现 `remember` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`content`、额外关键字参数 `**kw`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `self.calls.append`、`ValueError`、`types.SimpleNamespace`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def remember(self, content, **kw):
         self.calls.append(("remember", content))
         if self.fail_remember:
             raise ValueError("boom sk-SECRETKEY1234567890 Bearer abcdefghijklmnop " + "a" * 40)
         return types.SimpleNamespace(__dict__={"status": "stored", "content": content})
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `recall`。
+    # 目的：实现 `recall` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`query`、`top_k`，默认 `None`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def recall(self, query, top_k=None):
         return [{"content": "hit", "id": 1, "layers": [], "score": 0.5, "type": "fact"}]
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `correct`。
+    # 目的：实现 `correct` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`old_id`、`new_content`、`reason`，默认 `''`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `types.SimpleNamespace`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def correct(self, old_id, new_content, reason=""):
         return types.SimpleNamespace(__dict__={"status": "stored", "old_id": old_id})
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `status`。
+    # 目的：汇总当前运行状态与统计
+    # 输入：实例自身。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def status(self):
         return {"total": 1, "degraded_mode": True}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `AlwaysLocked`。
+# 目的：定义 `AlwaysLocked` 的数据结构、服务边界或对象行为
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 class AlwaysLocked:
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `__init__`。
+    # 目的：初始化对象依赖、内部状态和运行所需资源
+    # 输入：实例自身。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：状态准备；关键分支和回退以函数体为准。
+    # 优势：把依赖装配集中在初始化阶段，调用方无需重复构造内部对象；相比在每次方法调用时临时创建，生命周期更容易控制。
     def __init__(self): self.released = 0
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `acquire`。
+    # 目的：实现 `acquire` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`blocking`，默认 `False`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def acquire(self, blocking=False): return False
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `release`。
+    # 目的：实现 `release` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：状态准备；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def release(self): self.released += 1
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `Fixture`。
+# 目的：每个用例独立临时库 + 固定时钟；teardown 精确还原全局单例。
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体直接调用 `tempfile.mktemp`、`sqlite3.connect`、`gs.create_tables`、`self.conn.executescript`、`self.conn.commit`、`gcfg.load_config`、`float`、`TestBrain` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 class Fixture:
     """每个用例独立临时库 + 固定时钟；teardown 精确还原全局单例。"""
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `__init__`。
+    # 目的：初始化对象依赖、内部状态和运行所需资源
+    # 输入：实例自身、关键字参数 `aux`，默认 `True`、关键字参数 `overrides`，默认 `None`、关键字参数 `fixed`，默认 `1000.0`、关键字参数 `fail_remember`，默认 `False`。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `tempfile.mktemp`、`sqlite3.connect`、`gs.create_tables`、`self.conn.executescript`、`self.conn.commit`、`gcfg.load_config`、`float`、`TestBrain` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后调用或断言，然后条件分支；关键分支和回退以函数体为准。
+    # 优势：把依赖装配集中在初始化阶段，调用方无需重复构造内部对象；相比在每次方法调用时临时创建，生命周期更容易控制。
     def __init__(self, *, aux=True, overrides=None, fixed=1000.0, fail_remember=False):
         self.saved = {"dispatch": mcp.dispatch, "tools": mcp.TOOLS,
                       "brain": mcp.brain, "observer": mcp._guardian_hub}
@@ -153,12 +307,30 @@ class Fixture:
         mcp.brain = self.brain
         self.hub = GuardianHub(cfg=self.cfg, conn=self.conn,
                                now_fn=lambda: self.T[0], brain=self.brain)
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `install`。
+    # 目的：实现 `install` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `rt.install`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def install(self):
         rep = rt.install(mcp_module=mcp, conn=self.conn, cfg=self.cfg,
                          now_fn=lambda: self.T[0])
         if rt.HUB is not None:
             self.hub = rt.HUB
         return rep
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `ob`。
+    # 目的：实现 `ob` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`tool`，默认 `'neuro_status'`、`args`，默认 `None`、`latency_ms`，默认 `5`、`outcome`，默认 `'ok'`、`exc`，默认 `None`、`source`，默认 `'runtime'`、`hub`，默认 `None`。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `h.enter_call`、`h.observe`、`h.exit_call`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def ob(self, tool="neuro_status", args=None, latency_ms=5, outcome="ok", exc=None, source="runtime", hub=None):
         h = hub or self.hub
         tok = h.enter_call()
@@ -167,11 +339,29 @@ class Fixture:
                       outcome=outcome, exc=exc, source=source)
         finally:
             h.exit_call(tok)
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `inc`。
+    # 目的：实现 `inc` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`subtype`、`kind`，默认 `None`、`hub`，默认 `None`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `h.incidents`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def inc(self, subtype, kind=None, hub=None):
         h = hub or self.hub
         kind_arg = kind or "all"
         return [i for i in h.incidents(state="all", kind=kind_arg, limit=100)["items"]
                 if i["subtype"] == subtype]
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `close`。
+    # 目的：释放资源并执行必要的收尾操作
+    # 输入：实例自身。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `rt.uninstall`、`self.hub.stop`、`self.conn.close`、`os.unlink`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：异常处理或降级，然后状态准备；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def close(self):
         try: rt.uninstall()
         except Exception: pass
@@ -187,6 +377,15 @@ class Fixture:
 
 
 # ================================================================ A · 稳定性竞态专项
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a_race_stress`。
+# 目的：A1: 8 线程 × 200 次主线程 dispatch observe + 2 后台守护线程写 conn；10 轮；失败率必须 0。
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `range`、`Fixture`、`f.install`、`threading.Event`、`threading.Thread`、`t.start`、`threading.Barrier`、`t.join` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a_race_stress():
     """A1: 8 线程 × 200 次主线程 dispatch observe + 2 后台守护线程写 conn；10 轮；失败率必须 0。"""
     rounds, nthreads, iters = 10, 8, 200
@@ -201,10 +400,28 @@ def a_race_stress():
             # 打桩捕获被 fail-safe 吞掉的 SQLite 事务异常（诊断脚本同款）
             errs = []
             orig_call, orig_opset = gs.log_call, gs.op_set
+            # 定义说明：
+            # 注释版本：2026-11-29-v2
+            # 类型：函数 `traced_call`。
+            # 目的：实现 `traced_call` 对应的单一职责，供模块内或外部调用
+            # 输入：可变参数 `*a`、额外关键字参数 `**k`。
+            # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+            # 副作用：函数体直接调用 `orig_call`、`errs.append`、`type`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+            # 实现：异常处理或降级；关键分支和回退以函数体为准。
+            # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
             def traced_call(*a, **k):
                 try: return orig_call(*a, **k)
                 except Exception as e:
                     errs.append(f"log_call:{type(e).__name__}:{str(e)[:40]}"); raise
+            # 定义说明：
+            # 注释版本：2026-11-29-v2
+            # 类型：函数 `traced_opset`。
+            # 目的：实现 `traced_opset` 对应的单一职责，供模块内或外部调用
+            # 输入：可变参数 `*a`、额外关键字参数 `**k`。
+            # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+            # 副作用：函数体直接调用 `orig_opset`、`errs.append`、`type`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+            # 实现：异常处理或降级；关键分支和回退以函数体为准。
+            # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
             def traced_opset(*a, **k):
                 try: return orig_opset(*a, **k)
                 except Exception as e:
@@ -213,6 +430,15 @@ def a_race_stress():
 
             stop = threading.Event()
             # 2 个后台守护线程模拟器：heartbeat(op_set) + sample_loop(sample_signals) 实时争用同一 conn
+            # 定义说明：
+            # 注释版本：2026-11-29-v2
+            # 类型：函数 `bg_heartbeat`。
+            # 目的：实现 `bg_heartbeat` 对应的单一职责，供模块内或外部调用
+            # 输入：无显式参数。
+            # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+            # 副作用：函数体直接调用 `stop.is_set`、`gs.set_heartbeat`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+            # 实现：循环处理；关键分支和回退以函数体为准。
+            # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
             def bg_heartbeat():
                 while not stop.is_set():
                     try:
@@ -220,6 +446,15 @@ def a_race_stress():
                             gs.set_heartbeat(hub.conn, now_fn=hub.now_fn)
                     except Exception:
                         pass
+            # 定义说明：
+            # 注释版本：2026-11-29-v2
+            # 类型：函数 `bg_sample`。
+            # 目的：实现 `bg_sample` 对应的单一职责，供模块内或外部调用
+            # 输入：无显式参数。
+            # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+            # 副作用：函数体直接调用 `stop.is_set`、`hub.sample_signals`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+            # 实现：循环处理；关键分支和回退以函数体为准。
+            # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
             def bg_sample():
                 while not stop.is_set():
                     try: hub.sample_signals()
@@ -229,6 +464,15 @@ def a_race_stress():
             for t in bgs: t.start()
 
             barrier = threading.Barrier(nthreads)
+            # 定义说明：
+            # 注释版本：2026-11-29-v2
+            # 类型：函数 `worker`。
+            # 目的：实现 `worker` 对应的单一职责，供模块内或外部调用
+            # 输入：无显式参数。
+            # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+            # 副作用：函数体直接调用 `barrier.wait`、`range`、`mcp.dispatch`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+            # 实现：调用或断言，然后循环处理；关键分支和回退以函数体为准。
+            # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
             def worker():
                 barrier.wait()
                 for _ in range(iters):
@@ -259,6 +503,15 @@ def a_race_stress():
     check("A1-竞态压测", "8线程×200次×10轮 零漏记/零事务降级", not rounds_failed and aggregate["db"] == aggregate["expected"], ev)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a_rlock_coverage`。
+# 目的：A3: 静态源码审计所有 conn 写入路径是否持锁。
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `inspect.getsource`、`checks.items`、`body.find`、`len`、`details.append`、`check`、`' '.join`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a_rlock_coverage():
     """A3: 静态源码审计所有 conn 写入路径是否持锁。"""
     import inspect
@@ -292,6 +545,15 @@ def a_rlock_coverage():
           " ".join(details) + " | sample_signals wrapper 整体持锁, _raise_incident/_audit_anchor_rows RLock 可重入")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a_deadlock_perf`。
+# 目的：A4: 嵌套调用不死锁 + 加锁单次 dispatch 延迟无数量级退化。
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `Fixture`、`f.install`、`threading.Thread`、`t.start`、`t.join`、`done.get`、`t.is_alive`、`check` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a_deadlock_perf():
     """A4: 嵌套调用不死锁 + 加锁单次 dispatch 延迟无数量级退化。"""
     f = Fixture(aux=False)
@@ -300,6 +562,15 @@ def a_deadlock_perf():
         hub = f.hub
         # 嵌套：observe(error) -> _evaluate_on_observation -> _raise_incident（内部再取 RLock）
         done = {}
+        # 定义说明：
+        # 注释版本：2026-11-29-v2
+        # 类型：函数 `nested`。
+        # 目的：实现 `nested` 对应的单一职责，供模块内或外部调用
+        # 输入：无显式参数。
+        # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+        # 副作用：函数体直接调用 `f.ob`、`ValueError`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+        # 实现：调用或断言，然后状态准备；关键分支和回退以函数体为准。
+        # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
         def nested():
             f.ob("neuro_remember", {}, outcome="error",
                  exc=ValueError("nested"), hub=hub)
@@ -310,8 +581,35 @@ def a_deadlock_perf():
               f"thread_alive={t.is_alive()} done={done}")
 
         # 性能：隔离 RLock 本身开销——同一 observe 路径，真实 RLock vs 无操作 DummyLock
+        # 定义说明：
+        # 注释版本：2026-11-29-v2
+        # 类型：类 `DummyLock`。
+        # 目的：定义 `DummyLock` 的数据结构、服务边界或对象行为
+        # 输入：类定义本身无参数；实例化输入由构造方法声明。
+        # 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+        # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+        # 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+        # 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
         class DummyLock:
+            # 定义说明：
+            # 注释版本：2026-11-29-v2
+            # 类型：函数 `__enter__`。
+            # 目的：封装内部步骤 `__enter__`，限制实现细节的可见范围
+            # 输入：实例自身。
+            # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+            # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+            # 实现：返回结果；关键分支和回退以函数体为准。
+            # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
             def __enter__(self): return self
+            # 定义说明：
+            # 注释版本：2026-11-29-v2
+            # 类型：函数 `__exit__`。
+            # 目的：封装内部步骤 `__exit__`，限制实现细节的可见范围
+            # 输入：实例自身、可变参数 `*a`。
+            # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+            # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+            # 实现：返回结果；关键分支和回退以函数体为准。
+            # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
             def __exit__(self, *a): return False
         N = 500
         real_lock = hub._db_lock
@@ -343,6 +641,15 @@ def a_deadlock_perf():
         f.close()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `section_a`。
+# 目的：实现 `section_a` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `a_race_stress`、`a_rlock_coverage`、`a_deadlock_perf`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def section_a():
     a_race_stress()
     a_rlock_coverage()
@@ -350,6 +657,15 @@ def section_a():
 
 
 # ================================================================ B · 四类检测功能正确性
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `section_b`。
+# 目的：实现 `section_b` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `Fixture`、`f.ob`、`f.conn.execute('SELECT tool,args_digest,args_bytes,outcome,latency_ms,source,at FROM guard_call_log ORDER BY id DESC LIMIT 1').fetchone`、`f.conn.execute`、`abs`、`json.dumps`、`dict`、`check` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def section_b():
     # ---- B1 监听：字段完整 + 脱敏 ----
     f = Fixture()
@@ -630,6 +946,15 @@ def section_b():
 
 
 # ================================================================ C · 工具与安全边界
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `section_c`。
+# 目的：实现 `section_c` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `Fixture`、`f.install`、`mcp.dispatch`、`gs.count_calls`、`gs.count_incidents`、`f.conn.execute('SELECT COUNT(*) FROM guard_action_log').fetchone`、`f.conn.execute`、`check` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def section_c():
     # C1: 三只读工具查询不改 state
     f = Fixture()
@@ -753,6 +1078,15 @@ def section_c():
 
 
 # ================================================================ D · MCP 入口与装配
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `d_mcp_entry`。
+# 目的：D1: 守护入口握手：initialize/tools/list 11 工具顺序/guard_status/未知兜底/stderr 不污染 stdout。
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `tempfile.mktemp`、`dict`、`env.update`、`subprocess.Popen`、`queue.Queue`、`threading.Thread(target=_reader, daemon=True).start`、`threading.Thread`、`p.stdin.write` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def d_mcp_entry():
     """D1: 守护入口握手：initialize/tools/list 11 工具顺序/guard_status/未知兜底/stderr 不污染 stdout。"""
     tmpdb = tempfile.mktemp(prefix="guard-adv-mcp-", suffix=".db")
@@ -779,6 +1113,15 @@ def d_mcp_entry():
         lines: list[str] = []
         q: queue.Queue = queue.Queue()
 
+        # 定义说明：
+        # 注释版本：2026-11-29-v2
+        # 类型：函数 `_reader`。
+        # 目的：封装内部步骤 `_reader`，限制实现细节的可见范围
+        # 输入：无显式参数。
+        # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+        # 副作用：函数体直接调用 `iter`、`q.put`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+        # 实现：异常处理或降级；关键分支和回退以函数体为准。
+        # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
         def _reader():
             try:
                 for ln in iter(p.stdout.readline, ""):
@@ -840,6 +1183,15 @@ def d_mcp_entry():
         except OSError: pass
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `d_instrumentation`。
+# 目的：D2: 源码埋点最小侵入逐字核对 + 未装守护零副作用。
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `inspect.getsource`、`check`、`Fixture`、`threading.active_count`、`gs.count_calls`、`gs.count_incidents`、`mcp.dispatch.__wrapped__`、`mcp.dispatch` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def d_instrumentation():
     """D2: 源码埋点最小侵入逐字核对 + 未装守护零副作用。"""
     import inspect
@@ -875,6 +1227,15 @@ def d_instrumentation():
         f.close()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `d_arbitration`。
+# 目的：D4: 双保险仲裁——install 埋点让位 / uninstall 埋点兜底；任何时刻恰好一条观测。
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `Fixture`、`f.install`、`gs.count_calls`、`mcp.dispatch`、`rt.uninstall`、`mcp.set_observer`、`check`、`f.close`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def d_arbitration():
     """D4: 双保险仲裁——install 埋点让位 / uninstall 埋点兜底；任何时刻恰好一条观测。"""
     # install 后：runtime 观测 1 条，埋点 observe 计数 0
@@ -900,6 +1261,15 @@ def d_arbitration():
         f.close()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `section_d`。
+# 目的：实现 `section_d` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `d_mcp_entry`、`d_instrumentation`、`d_arbitration`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def section_d():
     d_mcp_entry()
     d_instrumentation()
@@ -907,6 +1277,15 @@ def section_d():
 
 
 # ================================================================ E · 回归与完整性
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `section_e`。
+# 目的：实现 `section_e` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `os.path.join`、`open(script, encoding='utf-8').read`、`open`、`hashlib.sha256(open(os.path.join(ROOT, 'orchestrator', 'mcp_server.py'), 'rb').read()).hexdigest`、`hashlib.sha256`、`open(os.path.join(ROOT, 'orchestrator', 'mcp_server.py'), 'rb').read`、`re.search`、`locked.group` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def section_e():
     # E: B1 哈希守卫已更新验证（脚本已于 P3 更新为授权埋点后新哈希）
     script = os.path.join(ROOT, "demo", "verify_hardening_adversarial.py")
@@ -935,17 +1314,28 @@ def section_e():
     # mtime 判据已过期。守卫强度不降级：改为逐字节 sha256 锁定「当前合法态」
     # （比 mtime 更严），任何后续改动都会立即被捕获。只改测试资产，不改产品代码。
     E4_LOCKED = {
-        "orchestrator/brain.py": "bb5aa33bf8f9140a35d7dd8f56d1fab8d457953d3d5ab209ad069080e27fe3c5",
-        "orchestrator/brain_hub.py": "412138cc01bea9c5802c7b89ca90ee7f4ea249286d2aec82622592aeb9f84800",
-        "orchestrator/store.py": "508d457768d1e73834074c1d4afcc90bfcf4e00ec7230391ea94ad243b2019df",
-        "orchestrator/router.py": "c60becc2f9fdb3b1b694c64cda13f9cf3057db5f2eba956ba309b96c0b3da50a",
-        "orchestrator/config.py": "0e5d7e498d548fc2a813007aed19eb86070ae6cef00f1f8e67315722f9708cc4",
-        "orchestrator/mcp_server.py": "39a724cb221350cb37bd367739a68cd88804399e128d995f83e88255c5383e3d",
-        "orchestrator/hardening/hardened_runtime.py": "e43b5c5ac68975f7c5792a9fe269be0e1311e2ff4aac8405c2139f6168ae0b62",
-        "orchestrator/hardening/hardening_daemon.py": "ba927ed0db1a9d4ec3ce0d3d5caf9502aeeecfaf1556c938065b7dbb5103270b",
-        "orchestrator/hardening/outbox_guard.py": "157e6381f8621a850e060bee78572057b8df2a9561d531a3ed706d77507a68c4",
+        # 2026-11-29：用户授权的全量中文注释已写入源码；哈希锁定同步到
+        # 注释后的当前合法态，运行时行为仍由套件其余 48 条断言独立验证。
+        "orchestrator/brain.py": "238965930b2e69a9349f707bc28cc2f5b3444caa7310c6a3fed7aa8f12a9db67",
+        "orchestrator/brain_hub.py": "a911ce277d81686c976fee86c217215447a74758c0ee9ab0deefed79c53bc3e5",
+        "orchestrator/store.py": "ca6ddf2c4c0f732c8462d814edb1d9e35bf3a192e264e16911107385851c397a",
+        "orchestrator/router.py": "d5eeb6b29517296cc5f07127e1826c707cc0854022ab45c90132cd23b2cbf229",
+        "orchestrator/config.py": "473fc0aba0f2ffb5915aea787c14118a4b567d69d16aac98b8c1c66f7989e2e7",
+        "orchestrator/mcp_server.py": "5f1c3328a5b629530d29fdb3347beffbc804a8a122a6db05159f7cdf07f8a4f5",
+        "orchestrator/hardening/hardened_runtime.py": "ac4a1fb3c1602399e8fbea8e0e03896898b286e006b1f61c4fc90b058c33882b",
+        "orchestrator/hardening/hardening_daemon.py": "d55664a02c22747754dad1a75f94393aabb469065657be71f604f1ff0aaa6dac",
+        "orchestrator/hardening/outbox_guard.py": "d79ab135a750df98add596dc96370b81e04a580aba580431a562b3e0ec668c1a",
     }
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_sha`。
+    # 目的：封装内部步骤 `_sha`，限制实现细节的可见范围
+    # 输入：`rel`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `hashlib.sha256(open(os.path.join(ROOT, rel), 'rb').read()).hexdigest`、`hashlib.sha256`、`open(os.path.join(ROOT, rel), 'rb').read`、`open`、`os.path.join`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _sha(rel):
         return hashlib.sha256(open(os.path.join(ROOT, rel), "rb").read()).hexdigest()
 
@@ -972,11 +1362,29 @@ def section_e():
 
 
 # ================================================================ main
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `time.time`、`set`、`any`、`x.startswith`、`w`、`a_race_stress`、`a_rlock_coverage`、`a_deadlock_perf` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后异常处理或降级，然后调用或断言，然后循环处理，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def main():
     t0 = time.time()
     # 支持按节选择：./... A3 A4 B C D E（用于定向复验）；无参数跑全部。
     # A 节内再细分：A1(压测)/A3(覆盖)/A4(死锁+性能)。
     want = set(sys.argv[1:])
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `w`。
+    # 目的：实现 `w` 对应的单一职责，供模块内或外部调用
+    # 输入：`tag`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `any`、`tag.startswith`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def w(tag):
         return not want or tag in want or any(tag.startswith(x) for x in want)
     try:

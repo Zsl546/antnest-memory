@@ -6,6 +6,16 @@
   - 高危动作（DELETE/PROMOTE）必须人终审（human_confirmed）；2026-11-22 起
     COMPRESS 为时间触发自动执行（后审抽检），不再要求前置人审。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：判定器（judge）回调封装 + prompt 前缀布局 + gate 闸门（纯加法）。 裁决权归属（三件事分工宪法）： - 语义判断（相关性/事实性/重要性）交 judge 回调；judge=None → NEED_HUMAN。 - 绝不在本模块用关键词/正则硬编码语义裁决；硬编码只用于确定性结构校验。 - 高危动作（DELETE/PROMOTE）必须人终审（human_confirmed）；2026-11-22 起 COMPRESS 为时间触发自动执行（后审抽检），不再要
+# 主要实现逻辑：先加载依赖与符号，定义 1 个类，定义 8 个顶层函数，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import json
@@ -39,6 +49,15 @@ OUTPUT_REVIEW_CRITERIA = (
 )
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `Verdict`。
+# 目的：定义 `Verdict` 的数据结构、服务边界或对象行为
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 @dataclass
 class Verdict:
     label: str            # PASS/REJECT/KEEP/COMPRESS/DELETE/NEED_HUMAN
@@ -46,11 +65,29 @@ class Verdict:
     reason: str
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `wrap_untrusted`。
+# 目的：消毒标记：把外部正文与指令分区，judge 只能把它当材料。
+# 输入：`text`（str）。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+# 实现：调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def wrap_untrusted(text: str) -> str:
     """消毒标记：把外部正文与指令分区，judge 只能把它当材料。"""
     return f"{UNTRUSTED_MARKER}\n---BEGIN UNTRUSTED---\n{text}\n---END UNTRUSTED---"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `build_prompt`。
+# 目的：返回 (stable_prefix, variable_tail)：判定标准/角色/格式固定前缀（字节稳定）， 待判定正文片段下沉到尾部。换片段只改尾部，前缀缓存不失效（prefix-stable）。
+# 输入：`criteria`（str）、`snippet`（str）。
+# 输出：返回类型声明为 `tuple[str, str]`。
+# 副作用：函数体直接调用 `criteria.strip`、`wrap_untrusted`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def build_prompt(criteria: str, snippet: str) -> tuple[str, str]:
     """返回 (stable_prefix, variable_tail)：判定标准/角色/格式固定前缀（字节稳定），
     待判定正文片段下沉到尾部。换片段只改尾部，前缀缓存不失效（prefix-stable）。"""
@@ -65,6 +102,15 @@ def build_prompt(criteria: str, snippet: str) -> tuple[str, str]:
     return stable_prefix, variable_tail
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_parse_verdict`。
+# 目的：把 judge 返回字符串解析为 Verdict。只做格式解析，不做语义判断。
+# 输入：`raw`。
+# 输出：返回类型声明为 `Verdict`。
+# 副作用：函数体直接调用 `str(raw or '').strip().upper`、`str(raw or '').strip`、`str`、`Verdict`、`text.replace('|', ' ').split`、`text.replace`、`text.replace('|', ' ').replace(':', ' ').split`、`text.replace('|', ' ').replace` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _parse_verdict(raw) -> Verdict:
     """把 judge 返回字符串解析为 Verdict。只做格式解析，不做语义判断。"""
     text = str(raw or "").strip().upper()
@@ -85,6 +131,15 @@ def _parse_verdict(raw) -> Verdict:
     return Verdict(label, round(conf, 4), "judge 裁决")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_invoke`。
+# 目的：封装内部步骤 `_invoke`，限制实现细节的可见范围
+# 输入：`judge`（JudgeFn）、`criteria`（str）、`snippet`（str）。
+# 输出：返回类型声明为 `Verdict`。
+# 副作用：函数体直接调用 `build_prompt`、`_parse_verdict`、`judge`、`Verdict`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _invoke(judge: JudgeFn, criteria: str, snippet: str) -> Verdict:
     prefix, tail = build_prompt(criteria, snippet)
     try:
@@ -93,6 +148,15 @@ def _invoke(judge: JudgeFn, criteria: str, snippet: str) -> Verdict:
         return Verdict("NEED_HUMAN", 0.0, f"judge 异常: {str(e)[:80]}")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `judge_relevance`。
+# 目的：网页片段相关性/事实性判定；judge=None → NEED_HUMAN（禁止硬编码语义）。
+# 输入：`snippet`（str）、关键字参数 `judge`（JudgeFn | None）、关键字参数 `criteria`（str），默认 `RELEVANCE_CRITERIA`。
+# 输出：返回类型声明为 `Verdict`。
+# 副作用：函数体直接调用 `Verdict`、`_invoke`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def judge_relevance(snippet: str, *, judge: JudgeFn | None,
                     criteria: str = RELEVANCE_CRITERIA) -> Verdict:
     """网页片段相关性/事实性判定；judge=None → NEED_HUMAN（禁止硬编码语义）。"""
@@ -101,6 +165,15 @@ def judge_relevance(snippet: str, *, judge: JudgeFn | None,
     return _invoke(judge, criteria, snippet)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `judge_lifecycle`。
+# 目的：【保留为可选扩展点】2026-11-22 后主流程不再调用： 90 天压缩=时间触发无需判定，120 天删除=人终审。 仅当未来启用「压缩前语义抽检」时可用；judge=None → NEED_HUMAN。
+# 输入：`mem`（dict）、关键字参数 `judge`（JudgeFn | None）。
+# 输出：返回类型声明为 `Verdict`。
+# 副作用：函数体直接调用 `Verdict`、`json.dumps`、`_invoke`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后条件分支，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def judge_lifecycle(mem: dict, *, judge: JudgeFn | None) -> Verdict:
     """【保留为可选扩展点】2026-11-22 后主流程不再调用：
     90 天压缩=时间触发无需判定，120 天删除=人终审。
@@ -115,6 +188,15 @@ def judge_lifecycle(mem: dict, *, judge: JudgeFn | None) -> Verdict:
     return _invoke(judge, criteria, snippet)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_load_lifecycle_cfg`。
+# 目的：只读 lifecycle.yaml 的安全子集；任何异常回退默认值（不影响现有行为）。
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `os.path.join`、`os.path.dirname`、`os.path.abspath`、`open`、`yaml.safe_load`、`float`、`cfg.get`、`list` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _load_lifecycle_cfg() -> dict:
     """只读 lifecycle.yaml 的安全子集；任何异常回退默认值（不影响现有行为）。"""
     defaults = {"judge_confidence_min": 0.6,
@@ -133,6 +215,15 @@ def _load_lifecycle_cfg() -> dict:
         return defaults
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `gate`。
+# 目的：返回 PASS/NEED_HUMAN/BLOCK。 - verdict.label=REJECT → BLOCK（语义否决，确定性短路） - verdict.label=NEED_HUMAN 或置信度低于阈值 → NEED_HUMAN - action ∈ require_human_for（DELETE/PROMOTE）且未 human_confirmed
+# 输入：`verdict`（Verdict）、`action`（str）、关键字参数 `human_confirmed`（bool），默认 `False`、关键字参数 `confidence_min`（float | None），默认 `None`、关键字参数 `require_human_for`（list[str] | None），默认 `None`。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `_load_lifecycle_cfg`、`set`、`(action or '').upper`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def gate(verdict: Verdict, action: str, *, human_confirmed: bool = False,
          confidence_min: float | None = None,
          require_human_for: list[str] | None = None) -> str:

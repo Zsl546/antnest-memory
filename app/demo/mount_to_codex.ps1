@@ -1,27 +1,52 @@
-﻿#Requires -Version 5.1
-# ============================================================
-# neuro-brain -> codex CLI 一键挂载（Windows 原生 / 幂等，可重复执行）
-#
-# 用法（项目根自动取脚本上级目录）：
-#   powershell -ExecutionPolicy ByPass -File .\demo\mount_to_codex.ps1
-# 显式指定项目根（换机/非标准目录时）：
-#   powershell -ExecutionPolicy ByPass -File .\demo\mount_to_codex.ps1 -ProjectRoot 'C:\neuro-brain'
-# 备选：不用 codex 原生命令，直接改 config.toml（行级合并）：
-#   powershell -ExecutionPolicy ByPass -File .\demo\mount_to_codex.ps1 -UseTomlEdit
-#
-# 默认优先用 codex 原生命令挂载（codex mcp add），不依赖 .venv 是否已建好；
-# 只有 -UseTomlEdit 分支才读 config\codex-config.windows.toml 做占位符替换。
-# 全程中文输出；config.toml / AGENTS.md 变更均自动备份 .bak.<时间戳>。
-# ============================================================
+﻿# --- 蚁巢 PowerShell 源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 命名格式：函数使用 Verb-Noun；参数和局部变量使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 主要实现逻辑：按 PowerShell 管道和 AST/文件 API 顺序执行；函数前的说明解释局部输入、输出与副作用。
+# 方案优势：参数化 PowerShell 脚本可直接调用系统 API，同时保留类型校验和结构化错误处理；
+# 相比外部拼装命令字符串，显式参数和原生命令更容易审计、排错和跨 PowerShell 版本验证。
 param(
     [string]$ProjectRoot = (Join-Path $PSScriptRoot '..'),
     [switch]$UseTomlEdit
 )
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Log` 对应的单一 PowerShell 职责
+# 输入：`m`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Log  { param([string]$m) Write-Host "[mount] $m" }
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Warn` 对应的单一 PowerShell 职责
+# 输入：`m`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Warn { param([string]$m) Write-Host "[mount] 注意：$m" -ForegroundColor Yellow }
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Fail` 对应的单一 PowerShell 职责
+# 输入：`m`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Fail { param([string]$m) Write-Host "[mount] 错误：$m" -ForegroundColor Red; exit 1 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：检查条件并返回可通过性（函数 `Test-IsNeuroHeader`）
+# 输入：`line`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体未发现显式命令调用；副作用主要来自变量赋值或 PowerShell 表达式求值。
+# 实现：依次包含返回结果。
+# 优势：把检查条件封装成可复用函数，失败边界清楚；相比把断言写进长脚本，便于单独执行和定位回归。
 function Test-IsNeuroHeader {
     param([string]$line)
     $s = $line.Trim()

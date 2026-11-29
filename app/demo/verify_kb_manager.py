@@ -16,6 +16,16 @@
   附：全局精选层跳过 TTL
 边界：judge 为本地 mock（非真实 DeepSeek）；无 Key 时用抽取式是如实降级，不伪造语义摘要。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：知识库独立管理者独立验证（本地临时 /tmp KB root，零污染生产 data/knowledge-base）。 用法：.venv/bin/python demo/verify_kb_manager.py 每条断言打印 PASS/FAIL + 证据；失败退出码 1。 覆盖（三条概念严格解耦，用户 2026-11-22 拍板）： ① touch 更新 last_access / access_count ② 精简提炼 = 独立功能：手动 distill + 批量 disti
+# 主要实现逻辑：先加载依赖与符号，定义 4 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import json
@@ -39,11 +49,29 @@ DISTILLED = f"{PROJ}/提炼摘要"
 RESULTS: list[tuple[str, bool, str]] = []
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `check`。
+# 目的：检查给定对象或状态是否满足约束
+# 输入：`name`（str）、`ok`（bool）、`evidence`（str），默认 `''`。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `RESULTS.append`、`bool`、`print`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def check(name: str, ok: bool, evidence: str = "") -> None:
     RESULTS.append((name, bool(ok), evidence))
     print(f"{'PASS' if ok else 'FAIL'} | {name}" + (f" | {evidence}" if evidence else ""))
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `make_node`。
+# 目的：写一个 flattened .node.json（LocalFSBackend.search 的真实落点）。
+# 输入：`root`（Path）、`nid`（str）、关键字参数 `age_days`（float）、关键字参数 `content`（str）、关键字参数 `parent`（str），默认 `PROJ`、关键字参数 `extra`（dict | None），默认 `None`。
+# 输出：返回类型声明为 `Path`。
+# 副作用：函数体直接调用 `node.update`、`_safe_name`、`p.parent.mkdir`、`p.write_text`、`json.dumps`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def make_node(root: Path, nid: str, *, age_days: float, content: str,
               parent: str = PROJ, extra: dict | None = None) -> Path:
     """写一个 flattened .node.json（LocalFSBackend.search 的真实落点）。"""
@@ -60,6 +88,15 @@ def make_node(root: Path, nid: str, *, age_days: float, content: str,
     return p
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `read_node`。
+# 目的：读取目标数据并返回程序可用形式
+# 输入：`root`（Path）、`nid`（str）、`parent`（str），默认 `PROJ`。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `_safe_name`、`json.loads`、`p.read_text`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def read_node(root: Path, nid: str, parent: str = PROJ) -> dict:
     p = root / _safe_name(parent) / (nid + ".node.json")
     return json.loads(p.read_text(encoding="utf-8"))
@@ -69,6 +106,15 @@ BODY = ("向量知识库生命周期管理：精简提炼是独立功能，90 �
         "120 天进入删除候选必须人终审确认，默认保留正文可恢复。")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `Path`、`tempfile.mkdtemp`、`KBManagerConfig`、`KnowledgeBaseManager`、`nid`、`make_node`、`json.loads`、`legacy_path.read_text` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后循环处理，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def main() -> int:
     root = Path(tempfile.mkdtemp(prefix="verify-kb-manager-"))
     cfg = KBManagerConfig()  # 90 / 120 天，delete_erase_text=false，auto_distill_enabled=true
@@ -150,6 +196,15 @@ def main() -> int:
     # ②e judge mock：LLM 语义提炼 + stable_prefix + untrusted tail
     seen_prefixes: list[str] = []
     seen_tails: list[str] = []
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `mock_judge`。
+    # 目的：实现 `mock_judge` 对应的单一职责，供模块内或外部调用
+    # 输入：`prefix`（str）、`tail`（str）。
+    # 输出：返回类型声明为 `str`。
+    # 副作用：函数体直接调用 `seen_prefixes.append`、`seen_tails.append`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def mock_judge(prefix: str, tail: str) -> str:
         seen_prefixes.append(prefix)
         seen_tails.append(tail)
@@ -194,6 +249,15 @@ def main() -> int:
           and "[自动压缩摘要·抽取式·非LLM]" in vdoc.get("content", ""),
           f"method={vdoc.get('compress_method')}")
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `j_raise`。
+    # 目的：实现 `j_raise` 对应的单一职责，供模块内或外部调用
+    # 输入：`p`、`t`。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `RuntimeError`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：按函数体顺序完成内部处理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def j_raise(p, t):
         raise RuntimeError("judge 下游超时")
     root_e = Path(tempfile.mkdtemp(prefix="verify-kb-manager-exc-"))

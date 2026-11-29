@@ -1,23 +1,11 @@
-﻿#Requires -Version 5.1
-# ============================================================
-# neuro-brain Windows 原生满血部署 · 步骤 3/3：一键自检（只读诊断）
-#
-# 与 demo/selftest_windows.ps1 的 6 项检查精神一致，但口径改为「原生进程」：
-#   1) 5 个 venv 与依赖（4 个独立 venv + 根 .venv）
-#   2) 5 个原生服务进程（Neo4j/Qdrant/hindsight/lore/mos）+ 三端点 health
-#   3) MCP 握手 + 11 工具可见（用 orchestrator venv 起 mcp_server_guardian）
-#   4) codex 挂载识别（codex mcp list）
-#   5) 并发零漏记（临时库 20×20=400 + RLock 竞态，绝不碰 data/memory.db）
-#   6) data/ 零污染（前后组合哈希）
-#
-# 用法：
-#   powershell -ExecutionPolicy ByPass -File .\deploy\windows-native\selftest_native.ps1
-#   powershell -ExecutionPolicy ByPass -File .\deploy\windows-native\selftest_native.ps1 -SkipMount
-#   powershell -ExecutionPolicy ByPass -File .\deploy\windows-native\selftest_native.ps1 -ProjectRoot 'C:\neuro-brain'
-#
-# 铁律：只写 $env:TEMP；NEURO_DB_PATH/NEURO_VAULT_PATH 全指临时目录；finally 清理。
-# 如实标注：脚本在 Linux 沙箱生成，未在 Windows 实机运行；首次实机输出为准。
-# ============================================================
+﻿# --- 蚁巢 PowerShell 源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 命名格式：函数使用 Verb-Noun；参数和局部变量使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 主要实现逻辑：按 PowerShell 管道和 AST/文件 API 顺序执行；函数前的说明解释局部输入、输出与副作用。
+# 方案优势：参数化 PowerShell 脚本可直接调用系统 API，同时保留类型校验和结构化错误处理；
+# 相比外部拼装命令字符串，显式参数和原生命令更容易审计、排错和跨 PowerShell 版本验证。
 param(
     [string]$ProjectRoot = (Join-Path $PSScriptRoot '..\..'),
     [switch]$SkipMount
@@ -31,6 +19,14 @@ $script:FailCount = 0
 $script:SkipCount = 0
 $script:Rows = @()
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Report` 对应的单一 PowerShell 职责
+# 输入：`Status`（String）、`Name`（String）、`Detail`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Report {
     param(
         [ValidateSet('PASS', 'FAIL', 'SKIP')][string]$Status,
@@ -48,7 +44,23 @@ function Report {
         'SKIP' { $script:SkipCount++ }
     }
 }
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Info` 对应的单一 PowerShell 职责
+# 输入：`m`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Info { param([string]$m) Write-Host ("       " + $m) -ForegroundColor DarkGray }
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Head` 对应的单一 PowerShell 职责
+# 输入：`m`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Head { param([string]$m) Write-Host ("`n" + $m) -ForegroundColor Cyan }
 
 # ============================================================
@@ -202,6 +214,14 @@ sys.exit(0 if ok else 1)
 '@
 
 # ---------- data/ 组合哈希 ----------
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：读取并返回状态、配置或对象（函数 `Get-TreeHash`）
+# 输入：`Dir`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Test-Path`、`New-Object`、`Get-ChildItem`、`Sort-Object`、`Get-FileHash`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、异常捕获与回退、返回结果。
+# 优势：把目标选择和副作用集中在一个函数中，便于校验参数、复用调用并统一错误处理；相比散落命令更容易审计影响范围。
 function Get-TreeHash {
     param([string]$Dir)
     if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return 'NO_DIR' }
@@ -225,6 +245,14 @@ function Get-TreeHash {
     }
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：检查条件并返回可通过性（函数 `Test-HttpOk`）
+# 输入：`Port`（Int32）、`Paths`（String[]）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Get-Command`、`Invoke-WebRequest`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、异常捕获与回退、返回结果。
+# 优势：把检查条件封装成可复用函数，失败边界清楚；相比把断言写进长脚本，便于单独执行和定位回归。
 function Test-HttpOk {
     param([int]$Port, [string[]]$Paths)
     foreach ($p in $Paths) {
@@ -243,6 +271,14 @@ function Test-HttpOk {
     return $false
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：检查条件并返回可通过性（函数 `Test-PyImport`）
+# 输入：`Py`（String）、`Mods`（String[]）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Test-Path`、`Join-Path`、`New-Object`、`Remove-Item`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、异常捕获与回退、返回结果。
+# 优势：把检查条件封装成可复用函数，失败边界清楚；相比把断言写进长脚本，便于单独执行和定位回归。
 function Test-PyImport {
     param([string]$Py, [string[]]$Mods)
     if (-not (Test-Path -LiteralPath $Py -PathType Leaf)) { return $false }

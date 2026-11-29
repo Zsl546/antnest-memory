@@ -1,23 +1,11 @@
-﻿#Requires -Version 5.1
-# ============================================================
-# neuro-brain Windows 一键自检（只读诊断；绝不写生产 data/、obsidian-vault/）
-#
-# 目的：在真实 Windows 上一条命令跑完全部关键验证，把输出贴回给主理人做远程诊断。
-# 弥补「Linux 沙箱无法实机验证 Windows」的缺口。
-#
-# 用法（项目根自动取脚本上级目录）：
-#   powershell -ExecutionPolicy ByPass -File .\demo\selftest_windows.ps1
-# 只跑核心、跳过 codex 挂载识别（未装 codex / 未挂载时）：
-#   powershell -ExecutionPolicy ByPass -File .\demo\selftest_windows.ps1 -SkipMount
-# 显式指定项目根（换机/非标准目录时）：
-#   powershell -ExecutionPolicy ByPass -File .\demo\selftest_windows.ps1 -ProjectRoot 'C:\neuro-brain'
-#
-# 6 个检查项：①环境 ②容器/端口 ③MCP握手+11工具 ④codex挂载识别
-#            ⑤并发零漏记(临时库) ⑥生产数据零污染
-# 全程中文输出，每项 [通过]/[失败]/[跳过]，末尾汇总 + 退出码（有失败=1）。
-# 无 LLM Key 属正常降级：容器未起/引擎未启用一律标 [跳过]，不判 FAIL。
-# 所有临时文件写入 $env:TEMP 下的唯一子目录，结束（含异常）时 finally 清理。
-# ============================================================
+﻿# --- 蚁巢 PowerShell 源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 命名格式：函数使用 Verb-Noun；参数和局部变量使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 主要实现逻辑：按 PowerShell 管道和 AST/文件 API 顺序执行；函数前的说明解释局部输入、输出与副作用。
+# 方案优势：参数化 PowerShell 脚本可直接调用系统 API，同时保留类型校验和结构化错误处理；
+# 相比外部拼装命令字符串，显式参数和原生命令更容易审计、排错和跨 PowerShell 版本验证。
 param(
     [string]$ProjectRoot = (Join-Path $PSScriptRoot '..'),
     [switch]$SkipMount,
@@ -33,6 +21,14 @@ $script:PassCount = 0
 $script:FailCount = 0
 $script:SkipCount = 0
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Report` 对应的单一 PowerShell 职责
+# 输入：`Status`（String）、`Name`（String）、`Detail`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Report {
     param(
         [ValidateSet('PASS', 'FAIL', 'SKIP')][string]$Status,
@@ -49,6 +45,14 @@ function Report {
         'SKIP' { $script:SkipCount++ }
     }
 }
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Info` 对应的单一 PowerShell 职责
+# 输入：`m`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Info { param([string]$m) Write-Host ("       " + $m) -ForegroundColor DarkGray }
 
 # ============================================================
@@ -207,6 +211,14 @@ sys.exit(0 if ok else 1)
 # ============================================================
 # data/ 目录组合哈希（只读，用于零污染前后对比）
 # ============================================================
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：读取并返回状态、配置或对象（函数 `Get-TreeHash`）
+# 输入：`Dir`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Test-Path`、`New-Object`、`Get-ChildItem`、`Sort-Object`、`Get-FileHash`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、异常捕获与回退、返回结果。
+# 优势：把目标选择和副作用集中在一个函数中，便于校验参数、复用调用并统一错误处理；相比散落命令更容易审计影响范围。
 function Get-TreeHash {
     param([string]$Dir)
     if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return 'NO_DIR' }
@@ -230,6 +242,14 @@ function Get-TreeHash {
     }
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：检查条件并返回可通过性（函数 `Test-HttpOk`）
+# 输入：`Port`（Int32）、`Paths`（String[]）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Get-Command`、`Invoke-WebRequest`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、异常捕获与回退、返回结果。
+# 优势：把检查条件封装成可复用函数，失败边界清楚；相比把断言写进长脚本，便于单独执行和定位回归。
 function Test-HttpOk {
     param([int]$Port, [string[]]$Paths)
     foreach ($p in $Paths) {

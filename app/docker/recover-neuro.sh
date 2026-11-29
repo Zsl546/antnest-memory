@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Bash 4+ 与 Docker Compose。
+# 命名格式：环境变量使用 UPPER_SNAKE_CASE，函数使用 lower_snake_case，容器名保留原标识。
+# 文件目的：在显式白名单和 `--apply` 双重约束下恢复指定容器，并记录 JSONL 审计事件。
+# 主要实现逻辑：解析参数 → 校验白名单和确认开关 → dry-run 或逐容器 stop/start → 汇总退出码。
+# 方案优势：默认 dry-run 和空白名单拒绝操作能防止误重启；相比无条件 compose restart，影响面可控且可审计。
 # S4 · 自动恢复（设计 §4）：对白名单容器 down→up，默认 dry-run，须 --apply 显式确认。
 # 安全阀：白名单为空 → 即便 --apply 也拒绝操作任何容器；幂等；逐行 JSONL 记动作与退出码。
 # 诚实边界：脚本不能让 Docker daemon 自身自愈；daemon 未运行时本脚本亦无法工作。
@@ -19,7 +25,20 @@ for arg in "$@"; do
   esac
 done
 
+# 函数说明：ts
+# 目的：生成 UTC ISO-8601 时间戳。
+# 输入：无参数。
+# 输出：stdout 时间文本。
+# 副作用：读取系统时钟。
+# 优势：为每一条恢复审计记录提供统一时间口径。
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# 函数说明：emit
+# 目的：输出并可选追加一条恢复审计 JSON。
+# 输入：`$1` action、`$2` target、`$3` mode、`$4` exit、`$5` detail。
+# 输出：stdout JSON 行。
+# 副作用：`LOG_PATH` 非空时追加日志；写日志失败不改变容器操作结果。
+# 优势：把计划、成功、拒绝和汇总统一成可机读事件。
 emit() {  # emit <action> <target> <mode> <exitcode> <detail>
   local line
   line=$(printf '{"ts":"%s","action":"%s","target":"%s","mode":"%s","exit":%s,"detail":"%s"}' \

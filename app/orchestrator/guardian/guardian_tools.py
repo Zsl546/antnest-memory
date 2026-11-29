@@ -7,6 +7,16 @@
 安全边界：只写 guard_* 表与 op_state.guardian.* 键；从不写 memories/outbox/
 supersede_log/access_log/obsidian-vault；guard_action 绝不成为绕过门控后门。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：守护工具 handler（R1 设计 §4 / §5）。 4 工具：status / incidents / config 只读；action 是唯一写入口。 动作白名单三级：🟢 免确认（仍要 reason）、🟡 二次确认（token/secrets，零 Key 可用）、 🔴 一律拒绝并记审计。所有动作（含拒绝/待确认）写 guard_action_log。 安全边界：只写 guard_* 表与 op_state.guardian.* 键；从不写 memories/outbo
+# 主要实现逻辑：先加载依赖与符号，定义 7 个顶层函数，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import json
@@ -40,6 +50,15 @@ _WRITE_INTENT_KEYS = frozenset({
 })
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_audit`。
+# 目的：所有动作统一落审计；审计失败也要 fail-safe（返回含 audit_id=0）。
+# 输入：`hub`、关键字参数 `action`（str）、关键字参数 `target`（str）、关键字参数 `reason`（str）、关键字参数 `params`（dict）、关键字参数 `result`（dict）、关键字参数 `confirm`（bool），默认 `False`。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `gstore.log_action`、`hub._mark_degraded`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _audit(hub, *, action: str, target: str, reason: str, params: dict,
            result: dict, confirm: bool = False) -> dict:
     """所有动作统一落审计；审计失败也要 fail-safe（返回含 audit_id=0）。"""
@@ -56,6 +75,15 @@ def _audit(hub, *, action: str, target: str, reason: str, params: dict,
 
 # ---------------- 只读工具 ----------------
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `handle_status`。
+# 目的：健康总览（纯只读，不改 guard_* 行数）。signal 用缓存，不触发采样写。
+# 输入：`hub`、`args`（dict）。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `hub.incidents`、`len`、`sum`、`r.get`、`hub.health`、`bool`、`hub.detector_coverage`、`hub._threads_status` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def handle_status(hub, args: dict) -> dict:
     """健康总览（纯只读，不改 guard_* 行数）。signal 用缓存，不触发采样写。"""
     try:
@@ -90,6 +118,15 @@ def handle_status(hub, args: dict) -> dict:
                 "config_version": hub.cfg.version}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `handle_incidents`。
+# 目的：事件列表（查询不改 state）。
+# 输入：`hub`、`args`（dict）。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `hub.incidents`、`str`、`args.get`、`int`、`float`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def handle_incidents(hub, args: dict) -> dict:
     """事件列表（查询不改 state）。"""
     return hub.incidents(
@@ -101,6 +138,15 @@ def handle_incidents(hub, args: dict) -> dict:
     )
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `handle_config`。
+# 目的：生效配置快照 + bounds（只读；内嵌写阈值意图被明确拒绝）。
+# 输入：`hub`、`args`（dict）。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `_WRITE_INTENT_KEYS.intersection`、`str`、`args.keys`、`sorted`、`args.get`、`gcfg.get_by_path`、`gcfg.BOUNDS.items`、`k.startswith` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def handle_config(hub, args: dict) -> dict:
     """生效配置快照 + bounds（只读；内嵌写阈值意图被明确拒绝）。"""
     intent = _WRITE_INTENT_KEYS.intersection(str(k) for k in args.keys())
@@ -135,6 +181,15 @@ def handle_config(hub, args: dict) -> dict:
 
 # ---------------- 唯一写入口 ----------------
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_execute_action`。
+# 目的：执行白名单内动作；只触碰 guard_* 表 / op_state.guardian.* / 内存状态。
+# 输入：`hub`、`action`（str）、`target`（str）、`params`（dict）。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `hub.now`、`gstore.set_incident_state`、`int`、`hub.sample_signals`、`hub._obs.clear`、`hub._seen.clear`、`hub._b1_consecutive.clear`、`hub.conn.execute` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _execute_action(hub, action: str, target: str, params: dict) -> dict:
     """执行白名单内动作；只触碰 guard_* 表 / op_state.guardian.* / 内存状态。"""
     cfg = hub.cfg
@@ -251,6 +306,15 @@ def _execute_action(hub, action: str, target: str, params: dict) -> dict:
     return {"rejected": "action_not_in_whitelist", "action": action}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `handle_action`。
+# 目的：唯一写入口：白名单校验 + reason + 二次确认 + 审计。
+# 输入：`hub`、`args`（dict）。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `str`、`args.get`、`isinstance`、`_audit`、`reason.strip`、`_execute_action`、`hub.issue_confirm`、`hub.consume_confirm`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def handle_action(hub, args: dict) -> dict:
     """唯一写入口：白名单校验 + reason + 二次确认 + 审计。"""
     action = str(args.get("action", "") or "")
@@ -320,6 +384,15 @@ HANDLERS = {
 }
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `dispatch_guardian`。
+# 目的：命中守护工具返回 JSON 字符串；非守护工具返回 None（交原 dispatch）。 G8-1：守护工具的 conn 访问全部在 hub._db_lock 下串行化，避免与 observe / 后台守护线程在同一 conn 上并发 execute/commit（RLock 可重入，内部 sample_signals/incidents 的加锁不会死锁）。
+# 输入：`hub`、`name`（str）、`args`（dict）。
+# 输出：返回类型声明为 `str | None`。
+# 副作用：函数体直接调用 `HANDLERS.get`、`json.dumps`、`handler`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后上下文资源管理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def dispatch_guardian(hub, name: str, args: dict) -> str | None:
     """命中守护工具返回 JSON 字符串；非守护工具返回 None（交原 dispatch）。
 

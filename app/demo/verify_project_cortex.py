@@ -4,6 +4,16 @@
 纪律：固定时钟 + 临时目录 + 依赖注入；零污染生产 data/knowledge-base 与 ~/.neuro-brain。
 逐条打印 PASS/FAIL + 证据，末尾 X/Y PASS，失败退出码 1。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：项目向量库大脑接入总脑双循环 — 验收脚本（E1–E8）。 设计依据：02-design/项目向量库大脑接入总脑-架构设计.md §13 验收标准。 纪律：固定时钟 + 临时目录 + 依赖注入；零污染生产 data/knowledge-base 与 ~/.neuro-brain。 逐条打印 PASS/FAIL + 证据，末尾 X/Y PASS，失败退出码 1。
+# 主要实现逻辑：先加载依赖与符号，定义 1 个类，定义 14 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import json
@@ -39,17 +49,44 @@ CONTENT_B = "PostgreSQL 数据库连接池 pgbouncer 事务模式配置"
 TASK_A = "量子纠缠编译器"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `check`。
+# 目的：检查给定对象或状态是否满足约束
+# 输入：`name`（str）、`ok`（bool）、`evidence`（str），默认 `''`。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `RESULT.append`、`bool`、`print`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def check(name: str, ok: bool, evidence: str = "") -> None:
     RESULT.append((name, bool(ok), evidence))
     print(f"{'PASS' if ok else 'FAIL'} | {name}" + (f" | {evidence}" if evidence else ""))
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `fresh`。
+# 目的：实现 `fresh` 对应的单一职责，供模块内或外部调用
+# 输入：`name`（str）。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `p.mkdir`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def fresh(name: str) -> str:
     p = WORKSPACE / name
     p.mkdir(parents=True, exist_ok=True)
     return str(p)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `seed`。
+# 目的：用本地 backend 真实写一个 .node.json 到项目扁平检索目录。
+# 输入：`root`（str）、`slug`（str）、`content`（str）、`tag`（str）。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `LocalFSBackend`、`backend.clip`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def seed(root: str, slug: str, content: str, tag: str) -> None:
     """用本地 backend 真实写一个 .node.json 到项目扁平检索目录。"""
     backend = LocalFSBackend(root=root)
@@ -57,6 +94,15 @@ def seed(root: str, slug: str, content: str, tag: str) -> None:
     assert r.ok, f"seed 失败: {r.error}"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `default_specs`。
+# 目的：实现 `default_specs` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict[str, ProjectSpec]`。
+# 副作用：函数体直接调用 `ProjectSpec`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def default_specs() -> dict[str, ProjectSpec]:
     return {
         SLUG_A: ProjectSpec(slug=SLUG_A, folder_node_id=SLUG_A, title="Alpha"),
@@ -64,6 +110,15 @@ def default_specs() -> dict[str, ProjectSpec]:
     }
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `make_registry`。
+# 目的：构造测试夹具、临时对象或可复用实例
+# 输入：`root`（str）、关键字参数 `backend_factory`，默认 `None`、关键字参数 `specs`，默认 `None`。
+# 输出：返回类型声明为 `ProjectBrainRegistry`。
+# 副作用：函数体直接调用 `ProjectBrainRegistry`、`default_specs`、`ProjectBrainPolicy`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def make_registry(root: str, *, backend_factory=None,
                   specs=None) -> ProjectBrainRegistry:
     return ProjectBrainRegistry(
@@ -76,6 +131,15 @@ def make_registry(root: str, *, backend_factory=None,
 
 
 # ---------------- E1：1:1 建库幂等 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `e1`。
+# 目的：实现 `e1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `fresh`、`ProjectBrainRegistry.from_projects_yaml`、`reg.slugs`、`check`、`len`、`reg.ensure_project_brain`、`sorted`、`str` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def e1() -> None:
     root = fresh("e1")
     reg = ProjectBrainRegistry.from_projects_yaml(
@@ -99,6 +163,15 @@ def e1() -> None:
 
 
 # ---------------- E2：认领只认自己项目 + E7 签名兼容 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `e2_e7`。
+# 目的：实现 `e2_e7` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `fresh`、`seed`、`make_registry`、`ProjectAwareCortex`、`HubConfig`、`cx.broadcast`、`cx.present_project`、`check` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def e2_e7() -> None:
     root = fresh("e2")
     seed(root, SLUG_A, CONTENT_A, "a")
@@ -127,6 +200,15 @@ def e2_e7() -> None:
 
 
 # ---------------- E3：提交目标 + 防污染 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `e3`。
+# 目的：实现 `e3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `fresh`、`seed`、`make_registry`、`ProjectAwareCortex`、`HubConfig`、`cx._env_brain`、`Path`、`cx.hub.db_path_for` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后循环处理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def e3() -> None:
     root = fresh("e3")
     seed(root, SLUG_A, CONTENT_A, "a")
@@ -202,6 +284,15 @@ def e3() -> None:
 
 
 # ---------------- E4：隔离命门断言 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `e4`。
+# 目的：实现 `e4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `fresh`、`ProjectAwareCortex`、`make_registry`、`any`、`hasattr`、`check`、`cx.status`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def e4() -> None:
     root = fresh("e4")
     cx = ProjectAwareCortex(registry=make_registry(root))
@@ -215,6 +306,15 @@ def e4() -> None:
 
 
 # ---------------- E5：旧行为零退化 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `e5`。
+# 目的：实现 `e5` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `check`、`set`、`fresh`、`make_registry`、`ProjectAwareCortex`、`HubConfig`、`Cortex.status`、`cx.status` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def e5() -> None:
     from orchestrator.brain_hub import Cortex
     # 现有方法未被 override（status 按设计 override 且 additive）
@@ -256,6 +356,15 @@ def e5() -> None:
 
 
 # ---------------- E6：角色可观测 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `e6`。
+# 目的：实现 `e6` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `fresh`、`seed`、`make_registry`、`ProjectAwareCortex`、`HubConfig`、`cx.status`、`check`、`cx.cycle_a_with_projects` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def e6() -> None:
     root = fresh("e6")
     seed(root, SLUG_A, CONTENT_A, "a")
@@ -278,13 +387,40 @@ def e6() -> None:
 
 
 # ---------------- E8：无 LLM 降级 + 召回异常隔离 ----------------
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `FaultyBackend`。
+# 目的：定义 `FaultyBackend` 的数据结构、服务边界或对象行为
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体直接调用 `RuntimeError`、`super().search`、`super`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 class FaultyBackend(LocalFSBackend):
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `search`。
+    # 目的：实现 `search` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`query`（str）、关键字参数 `targets`（list[str]）。
+    # 输出：返回类型声明为 `list[dict]`。
+    # 副作用：函数体直接调用 `RuntimeError`、`super().search`、`super`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def search(self, query: str, *, targets: list[str]) -> list[dict]:
         if targets and targets[0] == SLUG_B:
             raise RuntimeError("模拟项目B召回故障")
         return super().search(query, targets=targets)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `e8`。
+# 目的：实现 `e8` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `fresh`、`seed`、`make_registry`、`ProjectAwareCortex`、`HubConfig`、`cx.broadcast`、`cx.submit_project`、`cx.review` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def e8() -> None:
     root = fresh("e8")
     seed(root, SLUG_A, CONTENT_A, "a")
@@ -313,6 +449,15 @@ def e8() -> None:
           f"errors={resf['errors']}, output={len(resf['output'])}")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_prod_kb_snapshot`。
+# 目的：生产 KB 根相对路径快照（只列目录/文件相对路径，不读内容）。
+# 输入：无显式参数。
+# 输出：返回类型声明为 `set[str]`。
+# 副作用：函数体直接调用 `root.exists`、`set`、`str`、`p.relative_to`、`root.rglob`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _prod_kb_snapshot() -> set[str]:
     """生产 KB 根相对路径快照（只列目录/文件相对路径，不读内容）。"""
     root = PROJECT_ROOT / "data" / "knowledge-base"
@@ -321,6 +466,15 @@ def _prod_kb_snapshot() -> set[str]:
     return {str(p.relative_to(root)) for p in root.rglob("*")}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `print`、`_prod_kb_snapshot`、`e1`、`e2_e7`、`e3`、`e4`、`e5`、`e6` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def main() -> int:
     print("=== 项目向量库大脑接入总脑双循环 · E1-E8 验收 ===\n")
     prod_before = _prod_kb_snapshot()

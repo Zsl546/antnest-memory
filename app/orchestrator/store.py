@@ -1,4 +1,14 @@
 """永久记忆存储：SQLite + WAL，落盘即永久。所有工具共享同一份去重数据库。"""
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：永久记忆存储：SQLite + WAL，落盘即永久。所有工具共享同一份去重数据库。
+# 主要实现逻辑：先加载依赖与符号，定义 1 个类，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import json
@@ -64,7 +74,25 @@ CREATE INDEX IF NOT EXISTS idx_outbox_status ON outbox(status, next_retry);
 """
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `MemoryStore`。
+# 目的：定义 `MemoryStore` 的数据结构、服务边界或对象行为
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体直接调用 `os.makedirs`、`os.path.dirname`、`threading.RLock`、`sqlite3.connect`、`self.conn.execute`、`self.conn.executescript`、`self.conn.commit`、`self.locked` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 class MemoryStore:
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `__init__`。
+    # 目的：初始化对象依赖、内部状态和运行所需资源
+    # 输入：实例自身、`cfg`（Config）。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `os.makedirs`、`os.path.dirname`、`threading.RLock`、`sqlite3.connect`、`self.conn.execute`、`self.conn.executescript`、`self.conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把依赖装配集中在初始化阶段，调用方无需重复构造内部对象；相比在每次方法调用时临时创建，生命周期更容易控制。
     def __init__(self, cfg: Config):
         os.makedirs(os.path.dirname(cfg.db_path), exist_ok=True)
         # [R2·V2] RLock 串行化全部 DB 读写；可重入，允许脑层临界区内嵌套调 store 方法。
@@ -97,12 +125,30 @@ class MemoryStore:
         except Exception:
             self.has_fts = False
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `locked`。
+    # 目的：[R2·V2] 所有 DB 访问的唯一入口；RLock 可重入，脑层临界区可嵌套调 store 方法。
+    # 输入：实例自身。
+    # 输出：通过生成器逐项产出结果。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：调用或断言，然后上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     @contextmanager
     def locked(self):
         """[R2·V2] 所有 DB 访问的唯一入口；RLock 可重入，脑层临界区可嵌套调 store 方法。"""
         with self._lock:
             yield self.conn
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `insert`。
+    # 目的：实现 `insert` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、关键字参数 `exact_hash`、关键字参数 `simhash`、关键字参数 `content`、关键字参数 `mem_type`、关键字参数 `layers`、关键字参数 `quality`、关键字参数 `importance`，默认 `1.0`、关键字参数 `meta`，默认 `None`。
+    # 输出：返回类型声明为 `int`。
+    # 副作用：函数体直接调用 `self.locked`、`time.time`、`conn.execute`、`str`、`json.dumps`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def insert(self, *, exact_hash, simhash, content, mem_type, layers, quality,
                importance=1.0, meta=None) -> int:
         with self.locked() as conn:
@@ -117,6 +163,15 @@ class MemoryStore:
             conn.commit()
             return cur.lastrowid
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `insert_if_absent`。
+    # 目的：[R2·V3] 原子插入：命中 exact_hash UNIQUE 返回 ('duplicate', 已存在id)，绝不抛 UNIQUE 异常。
+    # 输入：实例自身、关键字参数 `exact_hash`、关键字参数 `simhash`、关键字参数 `content`、关键字参数 `mem_type`、关键字参数 `layers`、关键字参数 `quality`、关键字参数 `importance`，默认 `1.0`、关键字参数 `meta`，默认 `None`。
+    # 输出：返回类型声明为 `tuple[str, int | None]`。
+    # 副作用：函数体直接调用 `self.locked`、`time.time`、`conn.execute`、`str`、`json.dumps`、`conn.commit`、`conn.execute('SELECT id FROM memories WHERE exact_hash=?', (exact_hash,)).fetchone`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def insert_if_absent(self, *, exact_hash, simhash, content, mem_type,
                          layers, quality, importance=1.0, meta=None) -> tuple[str, int | None]:
         """[R2·V3] 原子插入：命中 exact_hash UNIQUE 返回 ('duplicate', 已存在id)，绝不抛 UNIQUE 异常。"""
@@ -137,22 +192,58 @@ class MemoryStore:
                 return "duplicate", (row["id"] if row else None)
             return "stored", cur.lastrowid
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `exists`。
+    # 目的：[R2·V7] 存在性校验（不限 status），供 correct() 前置校验复用。
+    # 输入：实例自身、`mid`（int）。
+    # 输出：返回类型声明为 `bool`。
+    # 副作用：函数体直接调用 `self.locked`、`conn.execute('SELECT 1 FROM memories WHERE id=?', (mid,)).fetchone`、`conn.execute`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def exists(self, mid: int) -> bool:
         """[R2·V7] 存在性校验（不限 status），供 correct() 前置校验复用。"""
         with self.locked() as conn:
             return conn.execute("SELECT 1 FROM memories WHERE id=?", (mid,)).fetchone() is not None
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `all_fingerprints`。
+    # 目的：实现 `all_fingerprints` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`status`，默认 `'active'`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `self.locked`、`int`、`conn.execute`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def all_fingerprints(self, status="active"):
         with self.locked() as conn:
             return [(r["id"], r["exact_hash"], int(r["simhash"]), r["content"])
                     for r in conn.execute(
                         "SELECT id, exact_hash, simhash, content FROM memories WHERE status=?", (status,))]
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `get`。
+    # 目的：获取并返回指定对象、配置或派生值
+    # 输入：实例自身、`mid`（int）。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `self.locked`、`conn.execute('SELECT * FROM memories WHERE id=?', (mid,)).fetchone`、`conn.execute`、`dict`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def get(self, mid: int):
         with self.locked() as conn:
             r = conn.execute("SELECT * FROM memories WHERE id=?", (mid,)).fetchone()
             return dict(r) if r else None
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `supersede`。
+    # 目的：新证据修正旧事实：标记 superseded，保留审计链，绝不物理删除。
+    # 输入：实例自身、`old_id`（int）、`new_id`（int）、`reason`，默认 `''`。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `self.locked`、`conn.execute`、`time.time`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def supersede(self, old_id: int, new_id: int, reason=""):
         """新证据修正旧事实：标记 superseded，保留审计链，绝不物理删除。"""
         with self.locked() as conn:
@@ -162,6 +253,15 @@ class MemoryStore:
                          (old_id, new_id, reason, time.time()))
             conn.commit()
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `touch`。
+    # 目的：实现 `touch` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`mid`（int）、`query`（str），默认 `''`。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `self.locked`、`conn.execute`、`time.time`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def touch(self, mid: int, query: str = ""):
         with self.locked() as conn:
             conn.execute("UPDATE memories SET last_access=?, access_count=access_count+1 WHERE id=?",
@@ -170,22 +270,58 @@ class MemoryStore:
                          (mid, query, time.time()))
             conn.commit()
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `archive`。
+    # 目的：实现 `archive` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`mid`（int）。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `self.locked`、`conn.execute`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def archive(self, mid: int):
         with self.locked() as conn:
             conn.execute("UPDATE memories SET status='archived' WHERE id=?", (mid,))
             conn.commit()
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `active_rows`。
+    # 目的：实现 `active_rows` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `self.locked`、`dict`、`conn.execute`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def active_rows(self):
         with self.locked() as conn:
             return [dict(r) for r in conn.execute("SELECT * FROM memories WHERE status='active'")]
 
     # ---- [批次3] 幽灵记忆过滤：只读返回已被否定的内容，供读回比对 ----
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `superseded_contents`。
+    # 目的：实现 `superseded_contents` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `list[str]`。
+    # 副作用：函数体直接调用 `self.locked`、`conn.execute`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def superseded_contents(self) -> list[str]:
         with self.locked() as conn:
             return [r["content"] for r in conn.execute(
                 "SELECT content FROM memories WHERE status='superseded'")]
 
     # ---- [批次4] 日志保留窗口 + FTS 检索：纯新增 ----
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `fts_search`。
+    # 目的：FTS5 全文检索命中 id；不可用时返回空（由调用方回退原路径）。
+    # 输入：实例自身、`query`（str）、`limit`（int），默认 `20`。
+    # 输出：返回类型声明为 `list[int]`。
+    # 副作用：函数体直接调用 `getattr`、`self.locked`、`conn.execute('SELECT rowid FROM memories_fts WHERE memories_fts MATCH ? ORDER BY rank LIMIT ?', (query, limit)).fetchall`、`conn.execute`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后条件分支，然后上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def fts_search(self, query: str, limit: int = 20) -> list[int]:
         """FTS5 全文检索命中 id；不可用时返回空（由调用方回退原路径）。"""
         if not getattr(self, "has_fts", False):
@@ -199,6 +335,15 @@ class MemoryStore:
             except Exception:
                 return []
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `prune_logs`。
+    # 目的：清理超过保留期的 access_log，防止无限膨胀（supersede_log 是审计链，保留不删）。
+    # 输入：实例自身、`keep_days`（float），默认 `90.0`。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self.locked`、`time.time`、`conn.execute`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def prune_logs(self, keep_days: float = 90.0) -> dict:
         """清理超过保留期的 access_log，防止无限膨胀（supersede_log 是审计链，保留不删）。"""
         with self.locked() as conn:
@@ -207,6 +352,15 @@ class MemoryStore:
             conn.commit()
             return {"deleted_access_log": cur.rowcount, "keep_days": keep_days}
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `stats`。
+    # 目的：实现 `stats` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `self.locked`、`conn.execute('SELECT status, COUNT(*) c FROM memories GROUP BY status').fetchall`、`conn.execute`、`conn.execute('SELECT mem_type, COUNT(*) c FROM memories GROUP BY mem_type').fetchall`、`conn.execute('SELECT COUNT(*) FROM memories').fetchone`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def stats(self):
         with self.locked() as conn:
             rows = conn.execute(
@@ -220,6 +374,15 @@ class MemoryStore:
             }
 
     # ---- [批次2] outbox 重试队列：纯新增方法，不触碰既有方法 ----
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `outbox_enqueue`。
+    # 目的：实现 `outbox_enqueue` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`layer`（str）、`payload`（dict）、`error`（str），默认 `''`。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `self.locked`、`conn.execute`、`json.dumps`、`time.time`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def outbox_enqueue(self, layer: str, payload: dict, error: str = ""):
         with self.locked() as conn:
             conn.execute(
@@ -229,6 +392,15 @@ class MemoryStore:
                  time.time(), time.time()))
             conn.commit()
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `outbox_due`。
+    # 目的：实现 `outbox_due` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`limit`（int），默认 `20`、`now`（float | None），默认 `None`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `self.locked`、`time.time`、`dict`、`conn.execute`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def outbox_due(self, limit: int = 20, now: float | None = None):
         with self.locked() as conn:
             now = now if now is not None else time.time()
@@ -236,11 +408,29 @@ class MemoryStore:
                 "SELECT * FROM outbox WHERE status='pending' AND next_retry<=? ORDER BY id LIMIT ?",
                 (now, limit))]
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `outbox_done`。
+    # 目的：实现 `outbox_done` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`oid`（int）。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `self.locked`、`conn.execute`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def outbox_done(self, oid: int):
         with self.locked() as conn:
             conn.execute("UPDATE outbox SET status='done' WHERE id=?", (oid,))
             conn.commit()
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `outbox_fail`。
+    # 目的：实现 `outbox_fail` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身、`oid`（int）、`error`（str）、`backoff`（float）。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `self.locked`、`conn.execute`、`time.time`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def outbox_fail(self, oid: int, error: str, backoff: float):
         with self.locked() as conn:
             conn.execute(
@@ -248,12 +438,30 @@ class MemoryStore:
                 (error[:200], time.time() + backoff, oid))
             conn.commit()
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `outbox_stats`。
+    # 目的：实现 `outbox_stats` 对应的单一职责，供模块内或外部调用
+    # 输入：实例自身。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `self.locked`、`conn.execute('SELECT status, COUNT(*) c FROM outbox GROUP BY status').fetchall`、`conn.execute`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def outbox_stats(self):
         with self.locked() as conn:
             rows = conn.execute(
                 "SELECT status, COUNT(*) c FROM outbox GROUP BY status").fetchall()
             return {r["status"]: r["c"] for r in rows}
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `close`。
+    # 目的：释放资源并执行必要的收尾操作
+    # 输入：实例自身。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `self.locked`、`conn.close`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def close(self):
         with self.locked() as conn:
             conn.close()

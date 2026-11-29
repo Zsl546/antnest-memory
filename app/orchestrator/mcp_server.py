@@ -3,6 +3,16 @@
 设计要点：Codex 只看到 neuro_* 这几个工具，而不是五个引擎各自的工具。
 所有去重/门控/降噪/分层都在 brain 内部完成——这正是解决「功能重叠+噪音污染」的关键。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：MCP Server：把 NeuroBrain 暴露给 Codex 的单一记忆入口。 设计要点：Codex 只看到 neuro_* 这几个工具，而不是五个引擎各自的工具。 所有去重/门控/降噪/分层都在 brain 内部完成——这正是解决「功能重叠+噪音污染」的关键。
+# 主要实现逻辑：先加载依赖与符号，定义 8 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import asyncio
@@ -17,6 +27,15 @@ try:
     HAS_MCP = True
 except ImportError:
     HAS_MCP = False
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `Tool`。
+    # 目的：实现 `Tool` 对应的单一职责，供模块内或外部调用
+    # 输入：额外关键字参数 `**kwargs`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def Tool(**kwargs):  # 占位，保证无 SDK 时模块可导入、dispatch 可测试
         return kwargs
 
@@ -29,12 +48,30 @@ brain = NeuroBrain()
 _guardian_hub = None
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `set_observer`。
+# 目的：由 guardian_runtime.install() 注入唯一 hub（仅赋值全局，不碰业务）。
+# 输入：`hub`。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+# 实现：调用或断言，然后状态准备；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def set_observer(hub):
     """由 guardian_runtime.install() 注入唯一 hub（仅赋值全局，不碰业务）。"""
     global _guardian_hub
     _guardian_hub = hub
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `clear_observer`。
+# 目的：由 guardian_runtime.uninstall() 清除观察者（仅赋值全局）。
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+# 实现：调用或断言，然后状态准备；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def clear_observer():
     """由 guardian_runtime.uninstall() 清除观察者（仅赋值全局）。"""
     global _guardian_hub
@@ -133,6 +170,15 @@ TOOLS = [
 bridge = None
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_get_bridge`。
+# 目的：封装内部步骤 `_get_bridge`，限制实现细节的可见范围
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `_os.path.join`、`_os.path.dirname`、`_os.path.abspath`、`ProjectBrainRegistry.from_projects_yaml`、`ProjectAwareCortex`、`OutputBridge`、`reg.make_brain`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _get_bridge():
     global bridge
     if bridge is None:
@@ -155,6 +201,15 @@ def _get_bridge():
 _kb_factory = None
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_get_kb_factory`。
+# 目的：封装内部步骤 `_get_kb_factory`，限制实现细节的可见范围
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `_os.path.join`、`_os.path.dirname`、`_os.path.abspath`、`ProjectBrainRegistry.from_projects_yaml`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _get_kb_factory():
     global _kb_factory
     if _kb_factory is None:
@@ -168,6 +223,15 @@ def _get_kb_factory():
     return _kb_factory
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_dispatch_failed`。
+# 目的：只看顶层 error 键，避免业务返回体里嵌套的 "error": "" 被误判为工具失败。
+# 输入：`result`、`exc`。
+# 输出：返回类型声明为 `bool`。
+# 副作用：函数体直接调用 `isinstance`、`json.loads`、`bool`、`obj.get`、`len`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后条件分支，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _dispatch_failed(result, exc) -> bool:
     """只看顶层 error 键，避免业务返回体里嵌套的 "error": "" 被误判为工具失败。"""
     if exc is not None:
@@ -185,7 +249,25 @@ def _dispatch_failed(result, exc) -> bool:
 
 # 【R1 守护系统·最小埋点 P3】通用观测装饰器：单探针，不进入任何业务分支。
 # 未装守护时判空直返（逐字等价原函数）；观测代码异常全吞，绝不影响返回/异常语义。
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_guard_observed`。
+# 目的：封装内部步骤 `_guard_observed`，限制实现细节的可见范围
+# 输入：`func`。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _guard_observed(func):
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `wrapped`。
+    # 目的：实现 `wrapped` 对应的单一职责，供模块内或外部调用
+    # 输入：`name`、`args`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `func`、`hub.now`、`_dispatch_failed`、`hub.observe`、`functools.wraps`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     @functools.wraps(func)
     def wrapped(name, args):
         hub = _guardian_hub
@@ -212,6 +294,15 @@ def _guard_observed(func):
 
 
 # 【R1 守护系统·最小埋点 P4】仅此一行装饰；7 分支与 _call_tool 逐字不动（P5/P6）。
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `dispatch`。
+# 目的：把已判定任务分发到具体执行方
+# 输入：`name`（str）、`args`（dict）。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `check_before_write`、`brain.remember`、`args.get`、`json.dumps`、`brain.recall`、`merge_cortex`、`rerank_at_exit`、`cap_results` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @_guard_observed
 def dispatch(name: str, args: dict) -> str:
     if name == "neuro_remember":
@@ -275,6 +366,15 @@ def dispatch(name: str, args: dict) -> str:
     return json.dumps({"error": f"unknown tool {name}"})
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：异步函数 `serve`。
+# 目的：实现 `serve` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `SystemExit`、`Server`、`server.add_request_handler`、`stdio_server`、`server.run`、`server.create_initialization_options`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：条件分支，然后状态准备，然后调用或断言，然后上下文资源管理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 async def serve():
     if not HAS_MCP:
         raise SystemExit("MCP SDK 未安装，请运行: pip install mcp")
@@ -284,9 +384,27 @@ async def serve():
     # [R2·V1] MCP SDK 2.3.0 真实 API：add_request_handler(method:str, params_type, handler)
     # handler 两参数 (ctx, params)，返回 BaseModel（ListToolsResult/CallToolResult）。
     # initialize 握手由 Server.run() 内部 runner 拥有，本项目不注册。
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：异步函数 `_list_tools`。
+    # 目的：封装内部步骤 `_list_tools`，限制实现细节的可见范围
+    # 输入：`ctx`、`params`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `types.ListToolsResult`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     async def _list_tools(ctx, params):
         return types.ListToolsResult(tools=TOOLS)
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：异步函数 `_call_tool`。
+    # 目的：封装内部步骤 `_call_tool`，限制实现细节的可见范围
+    # 输入：`ctx`、`params`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `dispatch`、`json.dumps`、`str`、`types.CallToolResult`、`TextContent`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     async def _call_tool(ctx, params):
         try:
             text = dispatch(params.name, params.arguments or {})

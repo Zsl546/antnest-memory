@@ -38,6 +38,16 @@ lifecycle.py 的 90/120 天机制针对 SQLite memories 表（mem_id/status/tomb
 删除：绝不自动删文件；confirm_delete 才置 deleted，正文默认保留（delete_erase_text=false）。
 全局精选层 / 摘要节点：默认跳过 TTL（长期复用精选 + 防压缩链），可由配置关闭。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：知识库独立管理者（第⑦类物理常驻容器 data/knowledge-base/ 专属管家，纯加法）。 职责（三条概念严格解耦，用户 2026-11-22 拍板） ------------------------------------------------ ① 主动访问追踪 ② 精简提炼 = **独立功能**：入库后自动提炼（distill_pending）+ 随时手动调用（distill）。 生成摘要写入「提炼摘要」子目录，原节点保持 active、仍在主检索里。 ③ 9
+# 主要实现逻辑：先加载依赖与符号，定义 2 个类，定义 2 个顶层函数，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import json
@@ -77,6 +87,15 @@ _SENT_SPLIT = re.compile(r"(?<=[。！？!?；;])\s*|\n+")
 _WS = re.compile(r"\s+")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `_NodeRec`。
+# 目的：同一 node_id 的所有物理副本（扁平检索目录 + 层级目录）。
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 @dataclass
 class _NodeRec:
     """同一 node_id 的所有物理副本（扁平检索目录 + 层级目录）。"""
@@ -87,6 +106,15 @@ class _NodeRec:
     data: dict
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_iso`。
+# 目的：封装内部步骤 `_iso`，限制实现细节的可见范围
+# 输入：`ts`（float）。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `datetime.fromtimestamp(ts, tz=timezone.utc).isoformat`、`datetime.fromtimestamp`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _iso(ts: float) -> str:
     try:
         return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
@@ -94,6 +122,15 @@ def _iso(ts: float) -> str:
         return str(ts)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_as_epoch`。
+# 目的：把 last_access / captured_at / created_at 统一为 epoch 秒（确定性格式转换）。 先解析 value 本身（number / 数字串 / ISO 串）。value 缺失或非法时： * 默认（access_semantics=False，兑现 docstring 的回退承诺）：从 path 指向的文件 依次取 cap
+# 输入：`value`、`path`（Path | None）、`now`（float）、关键字参数 `access_semantics`（bool），默认 `False`。
+# 输出：返回类型声明为 `float`。
+# 副作用：函数体直接调用 `_parse`、`json.loads`、`path.read_text`、`isinstance`、`doc.get`、`path.stat`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _as_epoch(value, path: Path | None, now: float, *,
               access_semantics: bool = False) -> float:
     """把 last_access / captured_at / created_at 统一为 epoch 秒（确定性格式转换）。
@@ -106,6 +143,15 @@ def _as_epoch(value, path: Path | None, now: float, *,
       生命周期 TTL 判定（compress_once / expire_once）走此语义，避免采集时间很早的
       老节点被误判为长期未访问而被压缩/入队。
     """
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_parse`。
+    # 目的：封装内部步骤 `_parse`，限制实现细节的可见范围
+    # 输入：`v`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `isinstance`、`float`、`v.strip`、`datetime.fromisoformat`、`s.replace`、`dt.replace`、`dt.timestamp`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _parse(v):
         if isinstance(v, bool):
             return None
@@ -147,9 +193,27 @@ def _as_epoch(value, path: Path | None, now: float, *,
     return now
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `KnowledgeBaseManager`。
+# 目的：知识库独立管理者：注入 root / backend / judge / config / now_fn 即可实例化。
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体直接调用 `Path(root).expanduser().resolve`、`Path(root).expanduser`、`Path`、`kb_container.ensure_kb_root`、`self.root.mkdir`、`load_config`、`LocalFSBackend`、`str` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 class KnowledgeBaseManager:
     """知识库独立管理者：注入 root / backend / judge / config / now_fn 即可实例化。"""
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `__init__`。
+    # 目的：初始化对象依赖、内部状态和运行所需资源
+    # 输入：实例自身、`root`，默认 `None`、关键字参数 `backend`，默认 `None`、关键字参数 `judge`，默认 `None`、关键字参数 `config`（KBManagerConfig | None），默认 `None`、关键字参数 `now_fn`（Callable[[], float] | None），默认 `None`。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `Path(root).expanduser().resolve`、`Path(root).expanduser`、`Path`、`kb_container.ensure_kb_root`、`self.root.mkdir`、`load_config`、`LocalFSBackend`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：条件分支，然后调用或断言，然后状态准备；关键分支和回退以函数体为准。
+    # 优势：把依赖装配集中在初始化阶段，调用方无需重复构造内部对象；相比在每次方法调用时临时创建，生命周期更容易控制。
     def __init__(self, root=None, *, backend=None, judge=None,
                  config: KBManagerConfig | None = None,
                  now_fn: Callable[[], float] | None = None):
@@ -166,9 +230,27 @@ class KnowledgeBaseManager:
 
     # ---------------- 时间 / 索引 / 写回 ----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_time`。
+    # 目的：封装内部步骤 `_time`，限制实现细节的可见范围
+    # 输入：实例自身、`now`，默认 `None`。
+    # 输出：返回类型声明为 `float`。
+    # 副作用：函数体直接调用 `float`、`self._clock`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _time(self, now=None) -> float:
         return float(self._clock()) if now is None else float(now)
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_index`。
+    # 目的：扫描常驻根下所有 .node.json，按 node_id 归并物理副本。 primary 选扁平检索目录（文件直接位于 root 的子目录下，区别于 root/<ROOT_FOLDER>/... 的层级副本），rec.data 取自 primary 文件本身， 确保 rec.path 与 rec.data 一致；不再让字典序靠前的层级老副本充当事实来源。
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `dict[str, _NodeRec]`。
+    # 副作用：函数体直接调用 `sorted`、`self.root.rglob`、`json.loads`、`p.read_text`、`isinstance`、`str`、`data.get`、`len` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _index(self) -> dict[str, _NodeRec]:
         """扫描常驻根下所有 .node.json，按 node_id 归并物理副本。
 
@@ -219,6 +301,15 @@ class KnowledgeBaseManager:
             recs[nid] = _NodeRec(node_id=nid, paths=paths, path=primary_path, data=data)
         return recs
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_write_rec`。
+    # 目的：把字段变更同步写到该节点的全部物理副本（扁平 + 层级保持一致）。
+    # 输入：`rec`（_NodeRec）、`changes`（dict）。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `rec.data.update`、`json.dumps`、`p.parent.mkdir`、`p.write_text`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     @staticmethod
     def _write_rec(rec: _NodeRec, changes: dict) -> dict:
         """把字段变更同步写到该节点的全部物理副本（扁平 + 层级保持一致）。"""
@@ -229,20 +320,56 @@ class KnowledgeBaseManager:
             p.write_text(blob, encoding="utf-8")
         return rec.data
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_state`。
+    # 目的：封装内部步骤 `_state`，限制实现细节的可见范围
+    # 输入：`node`（dict）。
+    # 输出：返回类型声明为 `str`。
+    # 副作用：函数体直接调用 `str(node.get('state') or 'active').strip().lower`、`str(node.get('state') or 'active').strip`、`str`、`node.get`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     @staticmethod
     def _state(node: dict) -> str:
         st = str(node.get("state") or "active").strip().lower()
         return st if st in _VALID_STATES else "active"
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_review_state`。
+    # 目的：封装内部步骤 `_review_state`，限制实现细节的可见范围
+    # 输入：`node`（dict）。
+    # 输出：返回类型声明为 `str`。
+    # 副作用：函数体直接调用 `str(node.get('review_state') or 'none').strip().lower`、`str(node.get('review_state') or 'none').strip`、`str`、`node.get`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     @staticmethod
     def _review_state(node: dict) -> str:
         return str(node.get("review_state") or "none").strip().lower()
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_effective_last_access`。
+    # 目的：封装内部步骤 `_effective_last_access`，限制实现细节的可见范围
+    # 输入：实例自身、`node`（dict）、`path`（Path）、`now`（float）。
+    # 输出：返回类型声明为 `float`。
+    # 副作用：函数体直接调用 `_as_epoch`、`node.get`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _effective_last_access(self, node: dict, path: Path, now: float) -> float:
         # 生命周期 TTL 用「访问时间」语义：last_access 缺失/非法只回退 mtime → now。
         # captured_at / created_at 是采集/创建时间，不作访问代理（见 _as_epoch）。
         return _as_epoch(node.get("last_access"), path, now, access_semantics=True)
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_ttl_exempt`。
+    # 目的：封装内部步骤 `_ttl_exempt`，限制实现细节的可见范围
+    # 输入：实例自身、`node`（dict）。
+    # 输出：返回类型声明为 `bool`。
+    # 副作用：函数体直接调用 `node.get`、`str(node.get('kind') or '').strip().lower`、`str(node.get('kind') or '').strip`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _ttl_exempt(self, node: dict) -> bool:
         cfg = self.config
         if cfg.skip_summary_nodes and (
@@ -256,10 +383,28 @@ class KnowledgeBaseManager:
 
     # ---------------- 审计 ----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `audit_path`。
+    # 目的：记录可追溯审计信息并返回审计结果
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `Path`。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     @property
     def audit_path(self) -> Path:
         return self.root / self.config.audit_dir / self.config.audit_filename
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_audit`。
+    # 目的：封装内部步骤 `_audit`，限制实现细节的可见范围
+    # 输入：实例自身、`action`（str）、`node_id`（str）、关键字参数 `now`（float）、关键字参数 `reviewer`（str），默认 `'system_ttl'`、关键字参数 `reason`（str），默认 `''`、额外关键字参数 `**extra`。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `_iso`、`p.parent.mkdir`、`p.open`、`f.write`、`json.dumps`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _audit(self, action: str, node_id: str, *, now: float,
                reviewer: str = "system_ttl", reason: str = "", **extra) -> dict:
         rec = {"ts": now, "time": _iso(now), "action": action, "node_id": node_id,
@@ -271,6 +416,15 @@ class KnowledgeBaseManager:
                 f.write(json.dumps(rec, ensure_ascii=False, sort_keys=True) + "\n")
         return rec
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `audit_log`。
+    # 目的：返回压缩/删除/驳回审计记录（可追溯 reviewer/action/time/reason）。
+    # 输入：实例自身、`node_id`（str | None），默认 `None`、`action`（str | None），默认 `None`。
+    # 输出：返回类型声明为 `list[dict]`。
+    # 副作用：函数体直接调用 `p.is_file`、`p.read_text(encoding='utf-8').splitlines`、`p.read_text`、`line.strip`、`json.loads`、`rec.get`、`out.append`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后条件分支，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def audit_log(self, node_id: str | None = None, action: str | None = None) -> list[dict]:
         """返回压缩/删除/驳回审计记录（可追溯 reviewer/action/time/reason）。"""
         p = self.audit_path
@@ -293,6 +447,15 @@ class KnowledgeBaseManager:
 
     # ---------------- ① 主动管理：访问追踪 + 主检索 ----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `touch`。
+    # 目的：记录一次节点访问：last_access 刷新、access_count+1（同步全部副本）。
+    # 输入：实例自身、`node_id`（str）、关键字参数 `now`，默认 `None`。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self._index`、`idx.get`、`str`、`self._time`、`rec.data.get`、`isinstance`、`int`、`self._write_rec`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def touch(self, node_id: str, *, now=None) -> dict:
         """记录一次节点访问：last_access 刷新、access_count+1（同步全部副本）。"""
         idx = self._index()
@@ -305,6 +468,15 @@ class KnowledgeBaseManager:
         self._write_rec(rec, {"last_access": ts, "access_count": count + 1})
         return {"ok": True, "node_id": node_id, "last_access": ts, "access_count": count + 1}
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `search`。
+    # 目的：包装 LocalFSBackend.search：命中后 touch；过滤 compressed/deleted。 compressed/deleted 退出主检索；摘要节点（kind=summary，位于「提炼摘要」子目录） state=active，故以 targets=[<slug>/提炼摘要] 单独检索即可命中。
+    # 输入：实例自身、`query`（str）、`targets`（list[str]）。
+    # 输出：返回类型声明为 `list[dict]`。
+    # 副作用：函数体直接调用 `self.backend.search`、`self._index`、`str`、`hit.get`、`idx.get`、`self._state`、`self._review_state`、`self.touch` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def search(self, query: str, targets: list[str]) -> list[dict]:
         """包装 LocalFSBackend.search：命中后 touch；过滤 compressed/deleted。
 
@@ -328,6 +500,15 @@ class KnowledgeBaseManager:
 
     # ---------------- ② 精简提炼：90 天自动压缩 ----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_extractive_summary`。
+    # 目的：抽取式降级摘要：按标点/换行切句 → 词频+标题重叠打分 → 原序取前 N 句。 纯确定性文本处理（不判断内容含义、不生成新事实）；无 judge 时如实标注。
+    # 输入：实例自身、`node`（dict）、`now`（float）。
+    # 输出：返回类型声明为 `str`。
+    # 副作用：函数体直接调用 `_WS.sub(' ', str(node.get('content') or '')).strip`、`_WS.sub`、`str`、`node.get`、`str(node.get('title') or '').strip`、`s.strip`、`_SENT_SPLIT.split`、`len` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后条件分支，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _extractive_summary(self, node: dict, now: float) -> str:
         """抽取式降级摘要：按标点/换行切句 → 词频+标题重叠打分 → 原序取前 N 句。
 
@@ -365,6 +546,15 @@ class KnowledgeBaseManager:
         head = f"标题={title or '无'} | " if title else ""
         return f"[自动压缩摘要·抽取式·非LLM] {head}{body}"
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_make_summary`。
+    # 目的：优先 judge（LLM 原生语义提炼，稳定前缀）；无 judge / 误返回标签 → 抽取式。
+    # 输入：实例自身、`node`（dict）、`now`（float）。
+    # 输出：返回类型声明为 `tuple[str, str]`。
+    # 副作用：函数体直接调用 `callable`、`str`、`node.get`、`self.judge`、`str(raw or '').strip`、`text.upper().startswith`、`text.upper`、`_VERDICT_ONLY.match` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _make_summary(self, node: dict, now: float) -> tuple[str, str]:
         """优先 judge（LLM 原生语义提炼，稳定前缀）；无 judge / 误返回标签 → 抽取式。"""
         if callable(self.judge):
@@ -381,6 +571,15 @@ class KnowledgeBaseManager:
             return self._extractive_summary(node, now), "judge_fallback_extractive"
         return self._extractive_summary(node, now), "extractive"
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_write_summary`。
+    # 目的：摘要写入「提炼摘要」：扁平检索目录 + 层级目录各一份，kind=summary。
+    # 输入：实例自身、`node`（dict）、`summary`（str）、`now`（float）、`method`（str）。
+    # 输出：返回类型声明为 `str`。
+    # 副作用：函数体直接调用 `str`、`node.get`、`parent.split('/', 1)[0].strip`、`parent.split`、`kb_container.subfolder_node`、`LocalFSBackend._node_id`、`f"[提炼摘要] {node.get('title') or ''}".strip`、`_iso` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _write_summary(self, node: dict, summary: str, now: float, method: str) -> str:
         """摘要写入「提炼摘要」：扁平检索目录 + 层级目录各一份，kind=summary。"""
         cfg = self.config
@@ -418,6 +617,15 @@ class KnowledgeBaseManager:
 
     # ---------------- ② 精简提炼：独立功能（自动 + 手动，与 TTL 解耦） ----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `distill`。
+    # 目的：独立精简提炼：摘要入「提炼摘要」，原节点保持 active、仍在主检索里。 force=False 且原节点已有可核验摘要 → 幂等跳过（不重复调 judge、不重复写审计）； force=True → 重新提炼覆盖。只写 summary_node_id / distill_method / distilled_at， **不改 state / review
+    # 输入：实例自身、`node_id`（str）、关键字参数 `now`，默认 `None`、关键字参数 `force`（bool），默认 `False`。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self._index`、`idx.get`、`str`、`self._time`、`rec.data.get`、`self._make_summary`、`self._write_summary`、`self._write_rec` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def distill(self, node_id: str, *, now=None, force: bool = False) -> dict:
         """独立精简提炼：摘要入「提炼摘要」，原节点保持 active、仍在主检索里。
 
@@ -447,6 +655,15 @@ class KnowledgeBaseManager:
         return {"ok": True, "node_id": node_id, "summary_node_id": summary_id,
                 "method": method, "skipped": False, "distilled_at": ts}
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `distill_pending`。
+    # 目的：入库后自动提炼：批量对「尚无摘要的 active 节点」distill（跳过 TTL 豁免）。 limit 默认取 config.distill_batch_limit，且被硬上限 _DISTILL_HARD_MAX 钳制， 防止一次调度把全部节点喂给 judge 造成 token 爆炸。
+    # 输入：实例自身、关键字参数 `now`，默认 `None`、关键字参数 `limit`（int | None），默认 `None`。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self._time`、`int`、`max`、`min`、`self._index`、`sorted`、`self._ttl_exempt`、`node.get` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后异常处理或降级，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def distill_pending(self, *, now=None, limit: int | None = None) -> dict:
         """入库后自动提炼：批量对「尚无摘要的 active 节点」distill（跳过 TTL 豁免）。
 
@@ -488,6 +705,15 @@ class KnowledgeBaseManager:
         out["distilled_count"] = len(out["distilled"])
         return out
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `compress_once`。
+    # 目的：90 天纯归档待审：只置 compressed + pending_review，**不生成摘要**。 若节点此前已 distill（有可核验 summary_node_id）→ 归档时关联引用该摘要 （节点 compress_summary_ref + 审计 summary_node_id）；没有摘要就不生成， 结果记 had_summary=False
+    # 输入：实例自身、`now`，默认 `None`。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self._time`、`self._index`、`sorted`、`self._ttl_exempt`、`self._state`、`self._effective_last_access`、`str`、`node.get` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def compress_once(self, now=None) -> dict:
         """90 天纯归档待审：只置 compressed + pending_review，**不生成摘要**。
 
@@ -535,6 +761,15 @@ class KnowledgeBaseManager:
 
     # ---------------- ③ 过期机制：120 天候选 + 人终审 ----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `expire_once`。
+    # 目的：扫 active/compressed 且 last_access≥120d → delete_candidate（幂等，不自动删）。
+    # 输入：实例自身、`now`，默认 `None`。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self._time`、`self._index`、`sorted`、`self._ttl_exempt`、`self._state`、`self._effective_last_access`、`self._write_rec`、`self._audit` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def expire_once(self, now=None) -> dict:
         """扫 active/compressed 且 last_access≥120d → delete_candidate（幂等，不自动删）。"""
         ts = self._time(now)
@@ -565,6 +800,15 @@ class KnowledgeBaseManager:
                                              "last_access": last})
         return out
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `confirm_delete`。
+    # 目的：人终审确认删除：state=deleted + 审计。默认不物理删、正文保留可恢复。
+    # 输入：实例自身、`node_id`（str）、`reviewer`（str）、关键字参数 `now`，默认 `None`、关键字参数 `reason`（str），默认 `''`。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self._index`、`idx.get`、`str`、`self._state`、`self._time`、`self._write_rec`、`self._audit`、`bool`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def confirm_delete(self, node_id: str, reviewer: str, *, now=None,
                        reason: str = "") -> dict:
         """人终审确认删除：state=deleted + 审计。默认不物理删、正文保留可恢复。"""
@@ -586,6 +830,15 @@ class KnowledgeBaseManager:
                 "erase_text": bool(self.config.delete_erase_text),
                 "note": "不物理删文件；正文默认保留可恢复，仅退出主检索"}
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `reject_candidate`。
+    # 目的：驳回删除候选：刷新时钟回 active + 审计（原文恢复主检索）。
+    # 输入：实例自身、`node_id`（str）、关键字参数 `now`，默认 `None`、关键字参数 `reviewer`（str），默认 `'human'`。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self._index`、`idx.get`、`str`、`self._state`、`self._time`、`self._write_rec`、`self._audit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def reject_candidate(self, node_id: str, *, now=None, reviewer: str = "human") -> dict:
         """驳回删除候选：刷新时钟回 active + 审计（原文恢复主检索）。"""
         idx = self._index()
@@ -602,6 +855,15 @@ class KnowledgeBaseManager:
                     reason="驳回删除候选，刷新 last_access 回 active")
         return {"ok": True, "node_id": node_id, "state": "active", "last_access": ts}
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `review_compression`。
+    # 目的：压缩后审抽检：通过=定稿（keep）；驳回=恢复 active（原文回主检索）。
+    # 输入：实例自身、`node_id`（str）、关键字参数 `approve`（bool）、关键字参数 `reviewer`（str）、关键字参数 `now`，默认 `None`。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self._index`、`idx.get`、`str`、`self._state`、`self._review_state`、`self._time`、`self._write_rec`、`self._audit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def review_compression(self, node_id: str, *, approve: bool,
                            reviewer: str, now=None) -> dict:
         """压缩后审抽检：通过=定稿（keep）；驳回=恢复 active（原文回主检索）。"""
@@ -626,6 +888,15 @@ class KnowledgeBaseManager:
 
     # ---------------- 可观测性 ----------------
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `status`。
+    # 目的：节点数/各状态计数/审计条数/摘要数等可观测指标。
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `self._index`、`Counter`、`self._state`、`idx.values`、`self.audit_log`、`str`、`a.get`、`len` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def status(self) -> dict:
         """节点数/各状态计数/审计条数/摘要数等可观测指标。"""
         idx = self._index()

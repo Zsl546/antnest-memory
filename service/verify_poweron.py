@@ -10,6 +10,16 @@
 运行：
   C:\\...\\neuro-brain\\.venv\\Scripts\\python.exe C:\\neuro-brain-service\\verify_poweron.py
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：【档0·通电】全量端到端回归。 覆盖： A. 生产 MCP 会话：11 工具中的读类 + 关单（3 条历史 guard incident） B. 零污染临时会话：写类 4 工具（临时 DB + 临时环境库 + 关闭外部引擎） C. Python 层闭环：循环 A 呈递、循环 B 审核 COMMIT、独占记忆召回、 scheduler.tick 三步、A4 反馈重排、主库零改写 D. 输出 RESULT PASS / FAIL（任何一项不过退出码 1） 运行： C:\...\n
+# 主要实现逻辑：先加载依赖与符号，定义 8 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import asyncio
@@ -35,11 +45,29 @@ Q = "如何在本地部署并验证记忆系统的检索与回写链路"
 CHECKS: list[dict] = []
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `check`。
+# 目的：检查给定对象或状态是否满足约束
+# 输入：`name`（str）、`ok`（bool）、`detail`，默认 `''`。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `CHECKS.append`、`bool`、`str`、`print`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def check(name: str, ok: bool, detail="") -> None:
     CHECKS.append({"name": name, "ok": bool(ok), "detail": str(detail)[:400]})
     print(("PASS " if ok else "FAIL ") + name + " :: " + str(detail)[:220], flush=True)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `base_env`。
+# 目的：实现 `base_env` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `dict`、`env.update`、`str`、`os.environ.get`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def base_env() -> dict:
     env = dict(os.environ)
     env.update({
@@ -59,6 +87,15 @@ def base_env() -> dict:
     return env
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：异步函数 `run_session`。
+# 目的：执行一段可复用的主流程并返回处理结果
+# 输入：`env`（dict）、`calls`（list[tuple[str, dict]]）。
+# 输出：返回类型声明为 `list[dict]`。
+# 副作用：函数体直接调用 `StdioServerParameters`、`str`、`stdio_client`、`ClientSession`、`session.initialize`、`asyncio.wait_for`、`session.call_tool`、`''.join` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后上下文资源管理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 async def run_session(env: dict, calls: list[tuple[str, dict]]) -> list[dict]:
     params = StdioServerParameters(command=str(PY), args=[str(BRIDGE)], env=env)
     out: list[dict] = []
@@ -81,11 +118,29 @@ async def run_session(env: dict, calls: list[tuple[str, dict]]) -> list[dict]:
     return out
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `one`。
+# 目的：实现 `one` 对应的单一职责，供模块内或外部调用
+# 输入：`calls`（list[dict]）、`tool`（str）、`occurrence`（int），默认 `0`。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `len`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def one(calls: list[dict], tool: str, occurrence: int = 0):
     hits = [c["result"] for c in calls if c["tool"] == tool]
     return hits[occurrence] if len(hits) > occurrence else None
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `ro_count`。
+# 目的：实现 `ro_count` 对应的单一职责，供模块内或外部调用
+# 输入：`sql`（str）。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `sqlite3.connect`、`MAIN_DB.as_posix`、`c.execute(sql).fetchone`、`c.execute`、`c.close`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def ro_count(sql: str) -> int:
     c = sqlite3.connect(f"file:{MAIN_DB.as_posix()}?mode=ro", uri=True)
     try:
@@ -94,6 +149,15 @@ def ro_count(sql: str) -> int:
         c.close()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `open_incident_ids`。
+# 目的：建立数据库、文件或连接资源并交给调用方使用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `list[int]`。
+# 副作用：函数体直接调用 `sqlite3.connect`、`MAIN_DB.as_posix`、`c.execute`、`c.close`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def open_incident_ids() -> list[int]:
     c = sqlite3.connect(f"file:{MAIN_DB.as_posix()}?mode=ro", uri=True)
     try:
@@ -103,6 +167,15 @@ def open_incident_ids() -> list[int]:
         c.close()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `make_tmp`。
+# 目的：构造测试夹具、临时对象或可复用实例
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `Path`、`tempfile.mkdtemp`、`envs.mkdir`、`sqlite3.connect`、`MAIN_DB.as_posix`、`str`、`s.backup`、`d.close` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def make_tmp():
     tmp = Path(tempfile.mkdtemp(prefix="wb_poweron_"))
     db = tmp / "main.db"
@@ -122,6 +195,15 @@ def make_tmp():
     return tmp, db, envs
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：异步函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `str`、`sys.path.insert`、`ro_count`、`run_session`、`base_env`、`open_incident_ids`、`isinstance`、`item['result'].get` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后循环处理，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 async def main() -> int:
     os.environ["PYTHONPATH"] = str(ROOT)
     sys.path.insert(0, str(ROOT))

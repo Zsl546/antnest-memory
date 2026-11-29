@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Bash 4+、Python 3、Docker CLI、SQLite 3。
+# 命名格式：环境变量使用 UPPER_SNAKE_CASE，局部变量使用 UPPER_SNAKE_CASE 或 lower_snake_case。
+# 文件目的：备份本地 SQLite 主库、环境脑数据库和关键 Docker 数据卷。
+# 主要实现逻辑：建立时间戳目录 → 用 VACUUM INTO 热备 SQLite → 遍历环境库 → 通过临时 Alpine 容器打包卷。
+# 方案优势：VACUUM INTO 在不长时间锁库的情况下生成一致副本；容器卷只读挂载后打包，避免直接复制活跃数据库文件。
 # 数据备份（批次7）：SQLite VACUUM INTO 在线热备 + docker 卷备份
 # 用法：bash docker/backup.sh [备份输出目录]
 set -euo pipefail

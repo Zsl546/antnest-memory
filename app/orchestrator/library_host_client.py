@@ -11,6 +11,16 @@
   - upload 走 get-upload-credential → COS PUT → import-local-file 三步；任一步失败
     返回 ok=False，由 McpLibraryBackend 归一化为 ClipResult，不抛异常打断调度。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：宿主资料库客户端（纯加法）：把本机资料库 CLI 包装成 LibraryMcpClient 契约。 设计要点（与 library_mcp_client.py 的约定对齐）： - 三个 callable：library_search / clip_page / library_upload，全部经本机资料库 CLI （space_api.py）转发到真实资料库；凭证由宿主会话环境变量提供，绝不落代码/配置。 - 仅在检测到宿主凭证（WORKBUDDY_CONFIG_DIR +
+# 主要实现逻辑：先加载依赖与符号，定义 9 个顶层函数，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import json
@@ -24,15 +34,42 @@ import urllib.request
 _DEFAULT_SPACE_API = os.environ.get("NEURO_SPACE_API", "")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `space_api_path`。
+# 目的：实现 `space_api_path` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `os.getenv`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def space_api_path() -> str:
     return os.getenv("NEURO_SPACE_API", _DEFAULT_SPACE_API)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `has_host_credentials`。
+# 目的：只检测凭证是否存在，不读取/不打印凭证值。
+# 输入：无显式参数。
+# 输出：返回类型声明为 `bool`。
+# 副作用：函数体直接调用 `bool`、`os.getenv`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def has_host_credentials() -> bool:
     """只检测凭证是否存在，不读取/不打印凭证值。"""
     return bool(os.getenv("WORKBUDDY_CONFIG_DIR") and os.getenv("CODEBUDDY_SESSION_ID"))
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_call`。
+# 目的：同步调用资料库 CLI；返回解析后的 JSON dict。参数值一律命令行传入，不写文件。
+# 输入：`api`（str）、关键字参数 `raw`（bool），默认 `True`、额外关键字参数 `**kwargs`。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `space_api_path`、`cmd.append`、`kwargs.items`、`cmd.extend`、`key.replace`、`str`、`subprocess.run`、`RuntimeError` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后循环处理，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _call(api: str, *, raw: bool = True, **kwargs) -> dict:
     """同步调用资料库 CLI；返回解析后的 JSON dict。参数值一律命令行传入，不写文件。"""
     cmd = [sys.executable, space_api_path(), api]
@@ -52,6 +89,15 @@ def _call(api: str, *, raw: bool = True, **kwargs) -> dict:
         return {"code": -1, "msg": out[:300]}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_unwrap`。
+# 目的：资料库返回统一信封：code=0 / msg=OK / data=...；非 raw 时为 {'error': ...}。
+# 输入：`payload`（dict）。
+# 输出：返回类型声明为 `tuple[bool, dict, str]`。
+# 副作用：函数体直接调用 `str`、`payload.get`、`isinstance`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后条件分支，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _unwrap(payload: dict) -> tuple[bool, dict, str]:
     """资料库返回统一信封：code=0 / msg=OK / data=...；非 raw 时为 {'error': ...}。"""
     if "error" in payload:
@@ -63,6 +109,15 @@ def _unwrap(payload: dict) -> tuple[bool, dict, str]:
     return True, data if isinstance(data, dict) else {}, str(payload.get("msg") or "")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `library_search`。
+# 目的：真实语义检索；targets 为 folder/node id 列表，JSON 数组透传实现项目隔离。
+# 输入：`query`（str）、关键字参数 `targets`（list[str]）。
+# 输出：返回类型声明为 `list[dict]`。
+# 副作用：函数体直接调用 `json.dumps`、`list`、`_unwrap`、`_call`、`data.get`、`hits.append`、`item.get`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def library_search(query: str, *, targets: list[str]) -> list[dict]:
     """真实语义检索；targets 为 folder/node id 列表，JSON 数组透传实现项目隔离。"""
     kwargs: dict = {"query": query, "limit": 12}
@@ -84,6 +139,15 @@ def library_search(query: str, *, targets: list[str]) -> list[dict]:
     return hits
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `clip_page`。
+# 目的：网页剪藏为 link 节点。真实 create-link API 不接受 parent 参数， parent_node_id 仅进标题前缀与回执，父节点归属由资料库默认位置决定。
+# 输入：`url`（str）、关键字参数 `parent_node_id`（str）、关键字参数 `content`（str | None），默认 `None`。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `_unwrap`、`_call`、`data.get`、`bool`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def clip_page(url: str, *, parent_node_id: str, content: str | None = None):
     """网页剪藏为 link 节点。真实 create-link API 不接受 parent 参数，
     parent_node_id 仅进标题前缀与回执，父节点归属由资料库默认位置决定。"""
@@ -93,6 +157,15 @@ def clip_page(url: str, *, parent_node_id: str, content: str | None = None):
     return {"node_id": node_id, "ok": ok and bool(node_id), "error": err if not ok else None}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `library_upload`。
+# 目的：本地文件上传：凭证 → COS PUT → import-local-file。失败返回 ok=False。
+# 输入：`path`（str）、关键字参数 `parent_node_id`（str）、关键字参数 `node_kind`（str），默认 `'doc'`。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `open`、`fh.read`、`os.path.basename`、`_unwrap`、`_call`、`len`、`cred.get`、`urllib.request.Request` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def library_upload(path: str, *, parent_node_id: str, node_kind: str = "doc"):
     """本地文件上传：凭证 → COS PUT → import-local-file。失败返回 ok=False。"""
     try:
@@ -120,6 +193,15 @@ def library_upload(path: str, *, parent_node_id: str, node_kind: str = "doc"):
         return {"node_id": "", "ok": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `build_host_client`。
+# 目的：构造 LibraryMcpClient；无宿主凭证时返回 None（不构造空壳）。
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `has_host_credentials`、`LibraryMcpClient.from_callables`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def build_host_client():
     """构造 LibraryMcpClient；无宿主凭证时返回 None（不构造空壳）。"""
     if not has_host_credentials():
@@ -129,6 +211,15 @@ def build_host_client():
         search=library_search, clip=clip_page, upload=library_upload)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `build_host_backend`。
+# 目的：构造 McpLibraryBackend；无凭证或无有效调用能力时返回 None。 返回 None 表示"宿主未注入"，调用方应保持既有降级语义（LocalFSBackend + warning）。
+# 输入：`config`，默认 `None`。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `build_host_client`、`make_library_backend`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def build_host_backend(config=None):
     """构造 McpLibraryBackend；无凭证或无有效调用能力时返回 None。
 

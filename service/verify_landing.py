@@ -15,6 +15,16 @@
   "$PY" <NEURO_SERVICE_ROOT>/verify_landing.py
   "$PY" <NEURO_SERVICE_ROOT>/verify_landing.py --rollback   # 精确回滚造数
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：【真实落地 · 从0全局完整验证】关掉保险后的生产库真实落地回归。 用户指令：「关掉保险，全部真实落地后，从0全局完整验证，要求所有功能全部实际 本地满血运行，完全符合设计，可以补齐所需环境或内容，不做任何功能或框架上的修改」。 本脚本不修改任何功能/框架代码，只做： 1) 生产主库补齐专用、可识别、可精确回滚的边界内容（LANDING_PROBE 标记） 2) 逐模块用公开 API 真实调用（dry_run=False / --apply），读回逐条核对设计契约 3) 主链
+# 主要实现逻辑：先加载依赖与符号，定义 9 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import hashlib
@@ -38,15 +48,42 @@ SRC = "LANDING_PROBE"
 LAYER = "LANDING_PROBE"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `check`。
+# 目的：检查给定对象或状态是否满足约束
+# 输入：`name`（str）、`ok`（bool）、`detail`，默认 `''`。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `CHECKS.append`、`bool`、`str`、`print`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def check(name: str, ok: bool, detail="") -> None:
     CHECKS.append({"name": name, "ok": bool(ok), "detail": str(detail)[:400]})
     print(("PASS " if ok else "FAIL ") + name + " :: " + str(detail)[:220], flush=True)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_hash`。
+# 目的：封装内部步骤 `_hash`，限制实现细节的可见范围
+# 输入：`s`（str）。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `hashlib.sha256(s.encode('utf-8')).hexdigest`、`hashlib.sha256`、`s.encode`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _hash(s: str) -> str:
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_cleanup`。
+# 目的：从0：精确删除上一次造数痕迹（含治理日志孤儿行），绝不碰业务数据。 清理依据只有两类：专用标记（content LIKE / source / layer），以及 「mem_id / prov_id 指向已删探针行的孤儿治理日志」。业务 182 条记忆与 258 条 provenance 均不受影响（末尾 baseline_snapshot 逐字段复核）。
+# 输入：`conn`（sqlite3.Connection）。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `conn.execute`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后循环处理，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _cleanup(conn: sqlite3.Connection) -> None:
     """从0：精确删除上一次造数痕迹（含治理日志孤儿行），绝不碰业务数据。
 
@@ -84,6 +121,15 @@ def _cleanup(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_insert_mem`。
+# 目的：封装内部步骤 `_insert_mem`，限制实现细节的可见范围
+# 输入：`conn`、`tag`（str）、关键字参数 `age_days`（float）、关键字参数 `importance`（float），默认 `1.3`、关键字参数 `access_count`（int），默认 `0`、关键字参数 `status`（str），默认 `'active'`、关键字参数 `exact_hash`（str | None），默认 `None`。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `_hash`、`conn.execute`、`time.time`、`json.dumps`、`int`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _insert_mem(conn, tag: str, *, age_days: float, importance: float = 1.3,
                 access_count: int = 0, status: str = "active",
                 exact_hash: str | None = None) -> int:
@@ -99,6 +145,15 @@ def _insert_mem(conn, tag: str, *, age_days: float, importance: float = 1.3,
     return int(cur.lastrowid)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_insert_outbox`。
+# 目的：封装内部步骤 `_insert_outbox`，限制实现细节的可见范围
+# 输入：`conn`、`tag`（str）、关键字参数 `status`（str）、关键字参数 `age_days`（float）、关键字参数 `attempts`（int），默认 `0`、关键字参数 `next_retry_days`（float），默认 `10.0`。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `conn.execute`、`json.dumps`、`time.time`、`int`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _insert_outbox(conn, tag: str, *, status: str, age_days: float,
                    attempts: int = 0, next_retry_days: float = 10.0) -> int:
     cur = conn.execute(
@@ -110,6 +165,15 @@ def _insert_outbox(conn, tag: str, *, status: str, age_days: float,
     return int(cur.lastrowid)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_insert_prov`。
+# 目的：封装内部步骤 `_insert_prov`，限制实现细节的可见范围
+# 输入：`conn`、`tag`（str）、关键字参数 `mem_id`（int）、关键字参数 `sync_status`（str）、关键字参数 `age_days`（float），默认 `0.0`。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `conn.execute`、`time.time`、`int`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _insert_prov(conn, tag: str, *, mem_id: int, sync_status: str,
                  age_days: float = 0.0) -> int:
     cur = conn.execute(
@@ -120,6 +184,15 @@ def _insert_prov(conn, tag: str, *, mem_id: int, sync_status: str,
     return int(cur.lastrowid)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `seed`。
+# 目的：实现 `seed` 对应的单一职责，供模块内或外部调用
+# 输入：`conn`。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `time.time`、`_insert_mem`、`_insert_outbox`、`range`、`_insert_prov`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后循环处理，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def seed(conn) -> dict:
     now = time.time()
     ids: dict = {"mem": {}, "outbox": {}, "prov": {}}
@@ -177,6 +250,15 @@ def seed(conn) -> dict:
     return ids
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `baseline_snapshot`。
+# 目的：记录现有业务数据快照（排除 LANDING_PROBE），用于落地后零改写核对。
+# 输入：`conn`。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `conn.execute("SELECT COUNT(*), SUM(status='active'), COUNT(DISTINCT importance) FROM memories WHERE content NOT LIKE ?", (MARK + '%',)).fetchone`、`conn.execute`、`conn.execute('SELECT id,content,status,importance,last_access,access_count FROM memories WHERE content NOT LIKE ? ORDER BY id', (MARK + '%',)).fetchall`、`_hash`、`'|'.join`、`str`、`conn.execute("SELECT COUNT(*), GROUP_CONCAT(sync_status||':'||id) FROM ingest_provenance WHERE source<>?", (SRC,)).fetchone`、`conn.execute('SELECT id,sync_status FROM ingest_provenance WHERE source<>? ORDER BY id', (SRC,)).fetchall` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def baseline_snapshot(conn) -> dict:
     """记录现有业务数据快照（排除 LANDING_PROBE），用于落地后零改写核对。"""
     mem = conn.execute(
@@ -201,6 +283,15 @@ def baseline_snapshot(conn) -> dict:
             "mem_rows": len(rows), "prov_rows": len(prov_states)}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `sqlite3.connect`、`_cleanup`、`c.close`、`STATE_JSON.unlink`、`print`、`Path`、`BACKUP_PTR.read_text(encoding='utf-8').strip`、`BACKUP_PTR.read_text` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：条件分支，然后状态准备，然后调用或断言，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def main() -> int:
     from orchestrator.config import Config
     from orchestrator.brain import NeuroBrain

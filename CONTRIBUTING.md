@@ -7,6 +7,28 @@
 - 第一方源码必须使用中文注释说明文件职责、输入、输出、副作用和关键失败回退。
 - 不提交数据库、日志、缓存、密钥、个人路径、虚拟环境或生成产物。
 
+## 中文源码注释
+
+所有第一方源码的文件头必须写明：所用语言与运行环境、命名格式、文件目的、主要实现逻辑、相较常见替代写法的优势，以及输入、输出和主要副作用。
+
+每个类、函数、方法和脚本参数还要说明职责、输入、输出、副作用、关键实现及必要的选择理由。数据库、调度、安全、并发、异常和失败回退必须解释原因。
+
+新增或修改代码后运行：
+
+```powershell
+python .\scripts\Test-SourceComments.py .
+```
+
+批量整理时可使用只改注释、不重排代码的生成器：
+
+```powershell
+python .\scripts\Annotate-SourceComments.py . --write
+pwsh -File .\scripts\Annotate-PowerShellComments.ps1 -Write
+python .\scripts\Annotate-DeclarativeSources.py . --write
+```
+
+发布前的 `Test-Package.ps1` 会自动执行注释审计，存在缺口时阻止构建。
+
 ## 目录职责
 
 | 目录 | 职责 |

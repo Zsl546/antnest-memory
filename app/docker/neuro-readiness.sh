@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Bash 4+、Python 3、SQLite 与可选 Docker CLI。
+# 命名格式：环境变量与脚本变量使用 UPPER_SNAKE_CASE，函数使用 lower_snake_case。
+# 文件目的：以结构化 JSONL 检查 Python 导入、数据库可写和容器运行状态。
+# 主要实现逻辑：读取可注入路径 → 逐项探测 → 输出 JSON → 汇总 overall → 用退出码表达健康状态。
+# 方案优势：所有外部路径和 Docker 命令均可注入，便于对抗测试；临时数据库探测避免改写生产库。
 # S4 · 就绪探测（设计 §4）：Python 可导入 + DB 路径可写 + 容器清单健康（Docker 可用时）。
 # 纯加法：零 Python 源码触碰；输出结构化 JSON；默认只读，日志路径由环境变量注入，
 # 空=仅 stdout，禁止默认写生产目录。
@@ -13,7 +19,20 @@ PROBE_DB="${NEURO_PROBE_DB:-}"
 # Docker 可注入桩（测试用假命令）；空则探测真实 docker
 DOCKER_BIN="${DOCKER_BIN:-docker}"
 
+# 函数说明：ts
+# 目的：生成 UTC ISO-8601 时间戳。
+# 输入：无参数。
+# 输出：stdout 输出 UTC 时间文本。
+# 副作用：读取系统时钟。
+# 优势：统一时间格式，便于日志跨机器排序。
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# 函数说明：emit
+# 目的：输出一条 JSON 就绪事件，并按配置追加日志。
+# 输入：`$1` level、`$2` check、`$3` ok(0/1)、`$4` detail。
+# 输出：stdout JSON 行。
+# 副作用：`LOG_PATH` 非空时追加日志；写日志失败不会中断探测。
+# 优势：结构化输出比纯文本更易被监控程序解析，同时保留人工可读性。
 emit() {  # emit <level> <check> <ok:0/1> <detail>
   local line
   line=$(printf '{"ts":"%s","level":"%s","check":"%s","ok":%s,"detail":"%s"}' \

@@ -7,6 +7,16 @@
 假 bridge/fetcher/judge；main 在每条前后自动断言生产目录（data/ 与 ~/.neuro-brain）
 哈希不变（零污染）。所有依赖注入，绝不触碰生产库。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：长期隐患补强 · 52 条 AC-* 独立对抗验收（设计 §5）。 统一入口：.venv/bin/python demo/verify_hardening.py 逐条 PASS/FAIL + 真实证据；末尾汇总 X/Y PASS；任一 FAIL 退出码 1。 通用夹具（每条默认启用）：tempfile.mkdtemp() + 固定时钟 FIXED_TS + 临时库 + 假 bridge/fetcher/judge；main 在每条前后自动断言生产目录（data/ 与 ~/.n
+# 主要实现逻辑：先加载依赖与符号，定义 60 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import hashlib
@@ -26,6 +36,15 @@ DAY = 86400.0
 
 # 【Windows 环境适配】PATH 上的 System32\bash.exe 是 WSL 启动器，不是 Git Bash。
 # 优先使用真实 Git Bash 绝对路径，避免本地 WSL 代理配置把 shell 测试误判为失败。
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_resolve_posix_shell`。
+# 目的：封装内部步骤 `_resolve_posix_shell`，限制实现细节的可见范围
+# 输入：无显式参数。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `shutil.which`、`candidate.lower().endswith`、`candidate.lower`、`candidates.insert`、`os.path.isfile`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后条件分支，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _resolve_posix_shell() -> str:
     candidates = [
         r"C:\Program Files\Git\bin\bash.exe",
@@ -44,6 +63,15 @@ def _resolve_posix_shell() -> str:
 _BASH = _resolve_posix_shell()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_run_shell`。
+# 目的：封装内部步骤 `_run_shell`，限制实现细节的可见范围
+# 输入：`script`（str）、可变参数 `*args`、关键字参数 `env_extra`（dict | None），默认 `None`。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `dict`、`env.update`、`subprocess.run`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _run_shell(script: str, *args: str, env_extra: dict | None = None):
     env = dict(os.environ)
     env.update(env_extra or {})
@@ -66,13 +94,40 @@ from orchestrator.hardening import (  # noqa: E402
 RESULTS: list[tuple[str, str, object]] = []
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `ac`。
+# 目的：实现 `ac` 对应的单一职责，供模块内或外部调用
+# 输入：`aid`（str）、`item`（str）。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def ac(aid: str, item: str):
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `deco`。
+    # 目的：实现 `deco` 对应的单一职责，供模块内或外部调用
+    # 输入：`fn`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `RESULTS.append`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def deco(fn):
         RESULTS.append((aid, item, fn))
         return fn
     return deco
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `new_db`。
+# 目的：实现 `new_db` 对应的单一职责，供模块内或外部调用
+# 输入：关键字参数 `with_ingest`（bool），默认 `True`。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `sqlite3.connect`、`tempfile.mktemp`、`conn.executescript`、`_ip.create_tables`、`hs.create_tables`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def new_db(*, with_ingest: bool = True):
     conn = sqlite3.connect(tempfile.mktemp(suffix=".db"), check_same_thread=False)
     conn.row_factory = sqlite3.Row
@@ -83,10 +138,28 @@ def new_db(*, with_ingest: bool = True):
     return conn
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `prod_hash`。
+# 目的：实现 `prod_hash` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `hs.prod_dirs_snapshot`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def prod_hash() -> dict:
     return hs.prod_dirs_snapshot()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `ins_mem`。
+# 目的：实现 `ins_mem` 对应的单一职责，供模块内或外部调用
+# 输入：`conn`、关键字参数 `mid`，默认 `None`、关键字参数 `exact_hash`，默认 `'h'`、关键字参数 `simhash`，默认 `'1'`、关键字参数 `content`，默认 `'事实内容足够长的一段文本'`、关键字参数 `status`，默认 `'active'`、关键字参数 `created_at`，默认 `FIXED_TS`、关键字参数 `last_access`，默认 `FIXED_TS`、关键字参数 `access_count`，默认 `0`。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `conn.execute`、`str`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def ins_mem(conn, *, mid=None, exact_hash="h", simhash="1", content="事实内容足够长的一段文本",
             status="active", created_at=FIXED_TS, last_access=FIXED_TS,
             access_count=0) -> int:
@@ -100,6 +173,15 @@ def ins_mem(conn, *, mid=None, exact_hash="h", simhash="1", content="事实内�
     return cur.lastrowid
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `ins_outbox`。
+# 目的：实现 `ins_outbox` 对应的单一职责，供模块内或外部调用
+# 输入：`conn`、关键字参数 `status`，默认 `'pending'`、关键字参数 `attempts`，默认 `0`、关键字参数 `created_at`，默认 `FIXED_TS`。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `conn.execute`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def ins_outbox(conn, *, status="pending", attempts=0, created_at=FIXED_TS) -> int:
     cur = conn.execute(
         "INSERT INTO outbox(layer,payload,status,attempts,created_at,next_retry) "
@@ -110,6 +192,15 @@ def ins_outbox(conn, *, status="pending", attempts=0, created_at=FIXED_TS) -> in
 
 # ==================== 稳定性 S1–S6（24 条）====================
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s1_1`。
+# 目的：实现 `s1_1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`snap.CortexSnapshotStore`、`snap.SnapshotConfig`、`snap.SnapshotCortex`、`c.broadcast`、`st.events`、`len`、`c2.status` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S1-1", "S1")
 def s1_1():
     conn = new_db()
@@ -124,6 +215,15 @@ def s1_1():
     return f"anchor_added=1, 回放 anchors=1, digest={a.digest[:8]}"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s1_2`。
+# 目的：实现 `s1_2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`snap.CortexSnapshotStore`、`snap.SnapshotConfig`、`snap.SnapshotCortex`、`c.broadcast`、`c.propose_distill`、`c.submit_project`、`st.events` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S1-2", "S1")
 def s1_2():
     conn = new_db()
@@ -141,6 +241,15 @@ def s1_2():
     return f"pending_added=2, 回放字段逐项相等: {f}"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s1_3`。
+# 目的：实现 `s1_3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`snap.CortexSnapshotStore`、`snap.SnapshotConfig`、`snap.SnapshotCortex`、`c.broadcast`、`c.propose_distill`、`c.review`、`DistillItem` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S1-3", "S1")
 def s1_3():
     conn = new_db()
@@ -158,6 +267,15 @@ def s1_3():
     return f"崩溃前 {before} == 回放后 {after}，审计链无断点"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s1_4`。
+# 目的：实现 `s1_4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`snap.CortexSnapshotStore`、`snap.SnapshotConfig`、`snap.SnapshotCortex`、`c.broadcast`、`c.review`、`DistillItem`、`len` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S1-4", "S1")
 def s1_4():
     from orchestrator.brain_hub import DistillItem
@@ -179,6 +297,15 @@ def s1_4():
     return "无judge写need_human×1；PASS不写need_human×0"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s1_5`。
+# 目的：实现 `s1_5` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`snap.CortexSnapshotStore`、`snap.SnapshotConfig`、`snap.SnapshotCortex`、`c.broadcast`、`range`、`c.propose_distill`、`len` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后循环处理，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S1-5", "S1")
 def s1_5():
     from orchestrator.brain_hub import DistillItem
@@ -203,6 +330,15 @@ def s1_5():
     return f"compact total={st.stats()['total']}(<=4), 在途{n_before}→{n_after}零丢; install disabled 零替换"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s2_1`。
+# 目的：实现 `s2_1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`hs.op_set`、`ttl.catch_up`、`calls.append`、`len`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S2-1", "S2")
 def s2_1():
     conn = new_db()
@@ -214,6 +350,15 @@ def s2_1():
     return f"ran=True, review_fn×1, 水位推进到 {r['watermark_after']:.0f}"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s2_2`。
+# 目的：实现 `s2_2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`hs.op_set`、`ttl.catch_up`、`calls.append`、`len`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S2-2", "S2")
 def s2_2():
     conn = new_db()
@@ -225,12 +370,30 @@ def s2_2():
     return "仅过0.5天：ran=False, review_fn零调用"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s2_3`。
+# 目的：实现 `s2_3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`hs.op_set`、`ttl.catch_up`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S2-3", "S2")
 def s2_3():
     conn = new_db()
     wm = FIXED_TS - 3 * DAY
     hs.op_set(conn, "ttl.last_review_at", wm, now_fn=lambda: FIXED_TS)
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `boom`。
+    # 目的：实现 `boom` 对应的单一职责，供模块内或外部调用
+    # 输入：关键字参数 `now`。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `RuntimeError`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：按函数体顺序完成内部处理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def boom(*, now):
         raise RuntimeError("injected failure")
     r = ttl.catch_up(conn, now_fn=lambda: FIXED_TS, review_fn=boom)
@@ -238,6 +401,15 @@ def s2_3():
     return f"异常：水位未推进({wm:.0f})，reason='{r['reason'][:40]}'"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s2_4`。
+# 目的：实现 `s2_4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`conn.execute('SELECT COUNT(*) FROM memories').fetchone`、`conn.execute`、`ttl.catch_up`、`(_ for _ in ()).throw`、`AssertionError`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S2-4", "S2")
 def s2_4():
     conn = new_db()
@@ -249,6 +421,15 @@ def s2_4():
     return "首次仅打基线，未删记忆；review_fn 零调用"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s3_1`。
+# 目的：实现 `s3_1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `__import__('orchestrator.dedup', fromlist=['exact_hash']).exact_hash`、`__import__`、`str`、`__import__('orchestrator.dedup', fromlist=['simhash']).simhash`、`range`、`fi.FingerprintIndex(rows, fi.IndexConfig()).build`、`fi.FingerprintIndex`、`fi.IndexConfig` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S3-1", "S3")
 def s3_1():
     base = "团队决定采用Redis作为会话缓存层并持续优化系统性能表现"
@@ -263,6 +444,15 @@ def s3_1():
     return f"1万条中汉明=5查询命中 id=5000，候选数={len(cand)}（超集成立）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s3_2`。
+# 目的：实现 `s3_2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `dm.exact_hash`、`dm.simhash`、`fi.FingerprintIndex(rows, fi.IndexConfig(strict_recall=True)).build`、`fi.FingerprintIndex`、`fi.IndexConfig`、`dm.jaccard`、`idx.candidates`、`any` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S3-2", "S3")
 def s3_2():
     from orchestrator import dedup as dm
@@ -277,6 +467,15 @@ def s3_2():
     return f"Jaccard={jac:.2f} 改写句在 strict_recall 下命中（倒排生效）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s3_3`。
+# 目的：实现 `s3_3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `dm.exact_hash`、`dm.simhash`、`range`、`fi.FingerprintIndex(rows, fi.IndexConfig(bands=8, max_token_postings=3)).build`、`fi.FingerprintIndex`、`fi.IndexConfig`、`idx.candidates`、`dm.hamming` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S3-3", "S3")
 def s3_3():
     from orchestrator import dedup as dm
@@ -299,6 +498,15 @@ def s3_3():
     return f"翻转6位汉明=6>5 未误判重复; degraded_tokens={len(st['degraded_tokens'])} 可观测（超集允许含原条目）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s3_4`。
+# 目的：实现 `s3_4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `tempfile.mktemp`、`sqlite3.connect`、`conn.execute`、`conn.commit`、`conn.close`、`os.path.getmtime`、`run`、`list` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S3-4", "S3")
 def s3_4():
     probe = tempfile.mktemp(suffix=".db")
@@ -312,6 +520,15 @@ def s3_4():
     return f"bench --temp-only 输出 {list(out['results'])}，生产库 mtime 不变"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s4_1`。
+# 目的：实现 `s4_1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `tempfile.mktemp`、`tempfile.mkdtemp`、`dict`、`os.path.join`、`_run_shell`、`json.loads`、`cp.stdout.strip().splitlines`、`cp.stdout.strip` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S4-1", "S4")
 def s4_1():
     probe = tempfile.mktemp(suffix=".db")
@@ -326,6 +543,15 @@ def s4_1():
     return f"readiness 退出0，输出 {len(lines)} 行结构化 JSON"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s4_2`。
+# 目的：实现 `s4_2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `tempfile.mkdtemp`、`os.path.join`、`open`、`f.write`、`os.chmod`、`dict`、`_run_shell`、`os.path.exists` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后上下文资源管理，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S4-2", "S4")
 def s4_2():
     td = tempfile.mkdtemp()
@@ -342,6 +568,15 @@ def s4_2():
     return "无 --apply：仅打印计划，假 docker 桩零调用（容器零操作）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s4_3`。
+# 目的：实现 `s4_3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `tempfile.mkdtemp`、`os.path.join`、`open`、`f.write`、`os.chmod`、`dict`、`_run_shell`、`os.path.exists` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后上下文资源管理，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S4-3", "S4")
 def s4_3():
     td = tempfile.mkdtemp()
@@ -357,6 +592,15 @@ def s4_3():
     return "白名单空 + --apply：拒绝操作，假 docker 桩零调用，生产零写入"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s5_1`。
+# 目的：实现 `s5_1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`ins_outbox`、`range`、`og.enforce`、`og.OutboxGuardConfig`、`conn.execute`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S5-1", "S5")
 def s5_1():
     conn = new_db()
@@ -368,6 +612,15 @@ def s5_1():
     return f"expired_by_cap=10，剩余 pending=10 且为最新10条（淘汰最老）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s5_2`。
+# 目的：实现 `s5_2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`ins_outbox`、`og.enforce`、`og.OutboxGuardConfig`、`conn.execute('SELECT status FROM outbox WHERE id=?', (oid,)).fetchone`、`conn.execute`、`conn.execute("SELECT * FROM outbox WHERE status='pending' AND next_retry<=?", (FIXED_TS,)).fetchall`、`all` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S5-2", "S5")
 def s5_2():
     conn = new_db()
@@ -383,6 +636,15 @@ def s5_2():
     return f"天龄超标 pending → expired，outbox_due 不再返回 id={oid}"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s5_3`。
+# 目的：实现 `s5_3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`ins_outbox`、`og.OutboxGuardConfig`、`og.enforce`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S5-3", "S5")
 def s5_3():
     conn = new_db()
@@ -394,6 +656,15 @@ def s5_3():
     return "attempts=5→expired；第二轮 expired=0（幂等）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s5_4`。
+# 目的：实现 `s5_4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`ins_outbox`、`og.enforce`、`og.OutboxGuardConfig`、`conn.execute('SELECT COUNT(*) FROM outbox').fetchone`、`conn.execute`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S5-4", "S5")
 def s5_4():
     conn = new_db()
@@ -404,6 +675,15 @@ def s5_4():
     return "done 超保留期被限量清理（pruned=1）；pending 永不物理删"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s6_1`。
+# 目的：实现 `s6_1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`_ip.write`、`pg.find_orphans`、`len`、`pg.sweep`、`conn.execute('SELECT sync_status FROM ingest_provenance WHERE mem_id=999').fetchone`、`conn.execute`、`conn.execute('SELECT COUNT(*) FROM provenance_gc_log').fetchone` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S6-1", "S6")
 def s6_1():
     conn = new_db()
@@ -418,6 +698,15 @@ def s6_1():
     return f"孤儿 mem_id=999 标 orphaned，gc_log=1"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s6_2`。
+# 目的：实现 `s6_2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`ins_mem`、`_ip.write`、`pg.sweep`、`pg.ProvenanceGcConfig`、`conn.execute`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后循环处理，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S6-2", "S6")
 def s6_2():
     conn = new_db()
@@ -435,6 +724,15 @@ def s6_2():
     return f"deleted(mid={mid_del})标记；active/superseded 不误标"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s6_3`。
+# 目的：实现 `s6_3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`_ip.write`、`pg.sweep`、`conn.execute('SELECT sync_status FROM ingest_provenance').fetchone`、`conn.execute`、`conn.execute('SELECT COUNT(*) FROM provenance_gc_log').fetchone`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S6-3", "S6")
 def s6_3():
     conn = new_db()
@@ -449,6 +747,15 @@ def s6_3():
     return "默认 dry_run 零 UPDATE/零 gc_log；显式 apply 才标记×1"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `s6_4`。
+# 目的：实现 `s6_4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`_ip.write`、`conn.execute('SELECT COUNT(*) FROM ingest_provenance').fetchone`、`conn.execute`、`pg.sweep`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-S6-4", "S6")
 def s6_4():
     conn = new_db()
@@ -461,6 +768,15 @@ def s6_4():
     return "物理 provenance 行数不变（只标不删，append-only 纪律）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `prod_hash`、`fn`、`hs.assert_no_prod_pollution`、`lines.append`、`type`、`'\n'.join`、`traceback.format_exc().splitlines`、`traceback.format_exc` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后循环处理，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def main() -> int:
     ok = fail = 0
     lines = []
@@ -483,6 +799,15 @@ def main() -> int:
 
 # ==================== 准确性 A1–A7（28 条）====================
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a1_1`。
+# 目的：实现 `a1_1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`range`、`fb.record`、`fb.summary`、`abs`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后循环处理，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A1-1", "A1")
 def a1_1():
     conn = new_db()
@@ -495,6 +820,15 @@ def a1_1():
     return f"3 useful+1 harmful → score={s['score']}, n_harmful=1"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a1_2`。
+# 目的：实现 `a1_2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`fb.summary`、`all`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A1-2", "A1")
 def a1_2():
     conn = new_db()
@@ -504,6 +838,15 @@ def a1_2():
     return "无反馈 → score=0.0，计数全 0（中性，不伪造已学习）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a1_3`。
+# 目的：实现 `a1_3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`fb.record`、`fb.summary`、`abs`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A1-3", "A1")
 def a1_3():
     conn = new_db()
@@ -519,6 +862,15 @@ def a1_3():
     return "非法 signal 被拒（ValueError），聚合分未被污染"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a1_4`。
+# 目的：实现 `a1_4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`ins_mem`、`conn.execute('SELECT * FROM memories WHERE id=?', (mid,)).fetchone`、`conn.execute`、`fb.record`、`tuple`、`conn.execute('SELECT COUNT(*) FROM mem_feedback').fetchone`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A1-4", "A1")
 def a1_4():
     conn = new_db()
@@ -531,6 +883,15 @@ def a1_4():
     return "反馈只写 mem_feedback，memories 行逐字节不变"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a2_1`。
+# 目的：实现 `a2_1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`ins_mem`、`stale.scan_once`、`len`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A2-1", "A2")
 def a2_1():
     conn = new_db()
@@ -541,6 +902,15 @@ def a2_1():
     return "200d 未访问+0 访问 → age_low_access 候选 1 条"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a2_2`。
+# 目的：实现 `a2_2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`ins_mem`、`stale.scan_once`、`len`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A2-2", "A2")
 def a2_2():
     conn = new_db()
@@ -552,6 +922,15 @@ def a2_2():
     return "10d 未访问 / 访问5次的旧记忆均不进 age 候选"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a2_3`。
+# 目的：实现 `a2_3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`conn.execute`、`ins_mem`、`stale.scan_once`、`any`、`conn.execute('SELECT id,status,superseded_by FROM memories').fetchall`、`all`、`conn.execute("SELECT evidence FROM stale_candidate WHERE mem_id=? AND reason='hash_conflict'", (old,)).fetchone` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A2-3", "A2")
 def a2_3():
     # 诚实标注：既有 store.SCHEMA 中 exact_hash 为 UNIQUE，正常写入不可能有两条相同
@@ -582,6 +961,15 @@ def a2_3():
     return f"同 exact_hash 双 active → 旧条(mid={old}) hash_conflict 候选，evidence 含双 id；未 correct/supersede（放宽DDL测防御判据）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a2_4`。
+# 目的：实现 `a2_4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`ins_mem`、`stale.scan_once`、`conn.execute('SELECT COUNT(*) FROM stale_candidate').fetchone`、`conn.execute`、`conn.execute('SELECT COUNT(*) FROM memories').fetchone`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A2-4", "A2")
 def a2_4():
     conn = new_db()
@@ -594,6 +982,15 @@ def a2_4():
     return "dry-run 零写；--apply 只写 stale_candidate，memories 不变"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a3_1`。
+# 目的：实现 `a3_1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `DedupConfig`、`dp.DedupPolicyConfig`、`dp.effective_dedup_config`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A3-1", "A3")
 def a3_1():
     base = DedupConfig()
@@ -604,6 +1001,15 @@ def a3_1():
     return "覆盖 0.7 → effective=0.7，base 仍 0.6，返回新对象"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a3_2`。
+# 目的：实现 `a3_2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `DedupConfig`、`dp.DedupPolicyConfig`、`dp.effective_dedup_config`、`new_db`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A3-2", "A3")
 def a3_2():
     base = DedupConfig()
@@ -616,6 +1022,15 @@ def a3_2():
     return "adaptive=False 时强反馈仍等于 base（默认阈值不变）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a3_3`。
+# 目的：实现 `a3_3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`DedupConfig`、`dp.DedupPolicyConfig`、`dp.effective_dedup_config`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A3-3", "A3")
 def a3_3():
     conn = new_db()
@@ -632,6 +1047,15 @@ def a3_3():
     return f"极端反馈 clamp→jaccard={e1.jaccard_threshold},hamming={e1.hamming_threshold}；cooldown 内不重复调"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a3_4`。
+# 目的：实现 `a3_4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`DedupConfig`、`dp.DedupPolicyConfig`、`dp.effective_dedup_config`、`os.path.join`、`os.path.getmtime`、`__import__('time').time`、`__import__` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A3-4", "A3")
 def a3_4():
     conn = new_db()
@@ -646,6 +1070,15 @@ def a3_4():
     return "自适应只写 op_state，config.py 未改；阈值调整有审计"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a4_1`。
+# 目的：实现 `a4_1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `fus.rerank`、`fus.FusionStrategyConfig`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A4-1", "A4")
 def a4_1():
     results = [{"content": "a", "score": 0.9}, {"content": "b", "score": 0.8}]
@@ -655,6 +1088,15 @@ def a4_1():
     return "strategy=rrf：返回对象等价，meta.changed=False"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a4_2`。
+# 目的：实现 `a4_2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `fus.rerank`、`fus.FusionStrategyConfig`、`abs`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A4-2", "A4")
 def a4_2():
     results = [{"content": "fresh", "score": 0.7, "last_access": FIXED_TS - 5 * DAY},
@@ -666,6 +1108,15 @@ def a4_2():
     return "freshness 缺 last_access → 因子中性(score 不变)，排序不被错误惩罚"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a4_3`。
+# 目的：实现 `a4_3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `fus.rerank`、`fus.FusionStrategyConfig`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A4-3", "A4")
 def a4_3():
     results = [{"content": "a", "score": 0.9}, {"content": "b", "score": 0.8}]
@@ -678,6 +1129,15 @@ def a4_3():
     return "feedback 全 0 → score/顺序恒等（附 base_score 审计字段），used_real_signal=False（不伪造）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a4_4`。
+# 目的：实现 `a4_4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`conn.execute(f'SELECT COUNT(*) FROM {t}').fetchone`、`conn.execute`、`fus.rerank`、`fus.FusionStrategyConfig`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A4-4", "A4")
 def a4_4():
     conn = new_db()
@@ -691,6 +1151,15 @@ def a4_4():
     return "重排纯函数零 DB 写；三张表行数不变"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a5_1`。
+# 目的：实现 `a5_1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`rq.ReviewQueueGuard`、`rq.ReviewQueueConfig`、`range`、`guard.enforce`、`len`、`conn.execute('SELECT payload FROM review_queue_archive').fetchall`、`conn.execute` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A5-1", "A5")
 def a5_1():
     conn = new_db()
@@ -706,6 +1175,15 @@ def a5_1():
     return "max=3 注入5 → kept=3, 归档2 行且 payload 完整（最老）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a5_2`。
+# 目的：实现 `a5_2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`rq.ReviewQueueGuard`、`rq.ReviewQueueConfig`、`guard.enforce`、`len`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A5-2", "A5")
 def a5_2():
     conn = new_db()
@@ -718,6 +1196,15 @@ def a5_2():
     return "31d 条目 age 归档；1d 保留"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a5_3`。
+# 目的：实现 `a5_3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`rq.ReviewQueueGuard`、`rq.ReviewQueueConfig`、`range`、`guard.enforce`、`conn.execute('SELECT COUNT(*) FROM review_queue_archive').fetchone`、`conn.execute`、`len` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A5-3", "A5")
 def a5_3():
     conn = new_db()
@@ -734,6 +1221,15 @@ def a5_3():
     return f"连续 enforce（无新条目）幂等，归档行数稳定=2，kept=3"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a5_4`。
+# 目的：实现 `a5_4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`snap.CortexSnapshotStore`、`snap.SnapshotConfig`、`snap.SnapshotCortex`、`c.broadcast`、`range`、`c.review`、`DistillItem` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后循环处理，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A5-4", "A5")
 def a5_4():
     from orchestrator.brain_hub import DistillItem
@@ -748,6 +1244,15 @@ def a5_4():
     return "未注入 guard 时 _need_human 无限增长行为不变（兼容）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a6_1`。
+# 目的：实现 `a6_1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`ja.wrap_judge`、`j`、`conn.execute('SELECT label,confidence,model_id,judge_present FROM judge_audit_log').fetchone`、`conn.execute`、`abs`、`dict`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A6-1", "A6")
 def a6_1():
     conn = new_db()
@@ -761,6 +1266,15 @@ def a6_1():
     return "PASS|0.9 返回值逐字相同；审计1行 label=PASS/conf=0.9/model=deepseek-v3"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a6_2`。
+# 目的：实现 `a6_2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`ja.audit_no_judge`、`conn.execute('SELECT model_id,judge_present,label FROM judge_audit_log').fetchone`、`conn.execute`、`dict`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A6-2", "A6")
 def a6_2():
     conn = new_db()
@@ -771,10 +1285,28 @@ def a6_2():
     return "judge=None → model_id=none/judge_present=0/label=NEED_HUMAN（不伪造）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a6_3`。
+# 目的：实现 `a6_3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`ja.wrap_judge`、`j`、`conn.execute('SELECT label,reason FROM judge_audit_log').fetchone`、`conn.execute`、`dict`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后异常处理或降级，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A6-3", "A6")
 def a6_3():
     conn = new_db()
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `bad`。
+    # 目的：实现 `bad` 对应的单一职责，供模块内或外部调用
+    # 输入：`p`、`t`。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `RuntimeError`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：按函数体顺序完成内部处理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def bad(p, t):
         raise RuntimeError("judge down")
     j = ja.wrap_judge(bad, conn=conn, model_id="m1", now_fn=lambda: FIXED_TS)
@@ -789,6 +1321,15 @@ def a6_3():
     return "judge 异常 → 审计 NEED_HUMAN+reason，异常仍上抛（不吞错）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a6_4`。
+# 目的：实现 `a6_4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`ja.wrap_judge`、`j`、`__import__('random').random`、`__import__`、`ja.stats_by_model`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后循环处理，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A6-4", "A6")
 def a6_4():
     conn = new_db()
@@ -802,6 +1343,15 @@ def a6_4():
     return f"stats_by_model 分组: {[(s['model_id'], s['total']) for s in stats]}"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a7_1`。
+# 目的：实现 `a7_1` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `spl.split_enhanced`、`spl.SplitConfig`、`all`、`len`、`re.sub`、`''.join`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A7-1", "A7")
 def a7_1():
     text = ("这是一段关于项目架构决策的详细描述内容，需要被正确切分成多个事实条目，"
@@ -814,6 +1364,15 @@ def a7_1():
     return f"2000+字中文逗号段 → before={rep['before']} after={rep['after']}，每条≤8000，标点保留"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a7_2`。
+# 目的：实现 `a7_2` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `spl.split_enhanced`、`split_conservative`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A7-2", "A7")
 def a7_2():
     from orchestrator.user_ingest import split_conservative
@@ -823,6 +1382,15 @@ def a7_2():
     return "项目符号列表 → 与 split_conservative 结果一致（不重复切分）"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a7_3`。
+# 目的：实现 `a7_3` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `spl.split_enhanced`、`spl.SplitConfig`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A7-3", "A7")
 def a7_3():
     huge = "X" * 9000  # 无从句分隔符且超长
@@ -832,6 +1400,15 @@ def a7_3():
     return "无分隔符超长 → overlong_kept≥1，semantic=False/llm_used=False 诚实标注"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `a7_4`。
+# 目的：实现 `a7_4` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `new_db`、`conn.execute('SELECT COUNT(*) FROM memories').fetchone`、`conn.execute`、`spl.split_enhanced`、`spl.SplitConfig`、`ac`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 @ac("AC-A7-4", "A7")
 def a7_4():
     conn = new_db()

@@ -14,6 +14,16 @@
             —— 有些脚本读 setdefault 后 os.remove() 重建，若指向生产库会直接删掉主库。
   三段守卫：开头 / 主脚本组后 / demo 组后各查一次生产主库结构指纹，任一异常即判 FAIL。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：【从0全局完整回归】批量执行全部验证脚本，只读汇总，不修改任何被测文件。 用法： python <NEURO_SERVICE_ROOT>/run_all_verify.py 输出：每个脚本 [OK/FAIL] + 关键行 + 总计；退出码 0=全绿。 设计对齐（「从0」语义，全部复用系统既有能力，零被测源码改动）： 解释器 ：统一用项目 .venv/Scripts/python.exe（各脚本头部注释即指定 .venv/bin/python， 且 mcp/yaml/anyio
+# 主要实现逻辑：先加载依赖与符号，定义 7 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import os
@@ -36,6 +46,15 @@ MAIN = [
 ]
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `db_guard`。
+# 目的：生产主库结构指纹：防 verify_full.py 之类的脚本误删/重建主库。
+# 输入：无显式参数。
+# 输出：返回类型声明为 `tuple[bool, str]`。
+# 副作用：函数体直接调用 `MAIN_DB.exists`、`sqlite3.connect`、`str`、`c.execute`、`c.execute('PRAGMA integrity_check').fetchone`、`c.execute("SELECT COUNT(*) FROM memories WHERE content NOT LIKE '[LANDING_PROBE:%'").fetchone`、`c.close`、`len`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后条件分支，然后异常处理或降级，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def db_guard() -> tuple[bool, str]:
     """生产主库结构指纹：防 verify_full.py 之类的脚本误删/重建主库。"""
     if not MAIN_DB.exists():
@@ -57,6 +76,15 @@ def db_guard() -> tuple[bool, str]:
                 f"biz_mem={biz} prov={'yes' if has_prov else 'NO'}")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_base_env`。
+# 目的：封装内部步骤 `_base_env`，限制实现细节的可见范围
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `dict`、`e.update`、`str`、`e.pop`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _base_env() -> dict:
     e = dict(os.environ)
     e.update({
@@ -71,6 +99,15 @@ def _base_env() -> dict:
     return e
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_env`。
+# 目的：封装内部步骤 `_env`，限制实现细节的可见范围
+# 输入：`isolated_dir`（str | None）、`extra_pypath`（str | None），默认 `None`、`extra_path`（str | None），默认 `None`。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `_base_env`、`e.get`、`os.path.join`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _env(isolated_dir: str | None, extra_pypath: str | None = None,
          extra_path: str | None = None) -> dict:
     e = _base_env()
@@ -84,6 +121,15 @@ def _env(isolated_dir: str | None, extra_pypath: str | None = None,
     return e
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `run`。
+# 目的：执行一段可复用的主流程并返回处理结果
+# 输入：`label`（str）、`path`（Path）、`extra_args`（list[str] | None），默认 `None`、`isolated_dir`（str | None），默认 `None`、`extra_pypath`（str | None），默认 `None`、`extra_path`（str | None），默认 `None`、`timeout`（int），默认 `600`、`keep_library_root`（bool），默认 `False`。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `_env`、`env.pop`、`str`、`subprocess.run`、`out.splitlines`、`l.strip`、`any`、`' | '.join`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后条件分支，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def run(label: str, path: Path, extra_args: list[str] | None = None,
         isolated_dir: str | None = None, extra_pypath: str | None = None,
         extra_path: str | None = None, timeout: int = 600,
@@ -114,6 +160,15 @@ def run(label: str, path: Path, extra_args: list[str] | None = None,
             "tail": " | ".join(key[-5:])[:340]}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `preflight`。
+# 目的：从0：用系统既有 --rollback 精确清掉上一轮 LANDING_PROBE 探针（含老化 pending）。
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `subprocess.run`、`str`、`_base_env`、`((cp.stdout or '') + (cp.stderr or '')).strip`、`out.splitlines`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def preflight() -> dict:
     """从0：用系统既有 --rollback 精确清掉上一轮 LANDING_PROBE 探针（含老化 pending）。"""
     cp = subprocess.run([str(PY), str(SERVICE / "verify_landing.py"), "--rollback"],
@@ -125,6 +180,15 @@ def preflight() -> dict:
     return {"ok": ok, "line": out.splitlines()[-1] if out else f"rc={cp.returncode}"}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `windows_shims`。
+# 目的：补齐 Windows 运行环境（不改任何被测脚本源码）： 1) resource.py shim：Unix 专属模块，verify_fullblood_stability.py 顶层 import； 2) sitecustomize.py：把裸 "bash" 解析到真 POSIX bash 绝对路径。Windows 的 CreateProcess 搜索顺序中
+# 输入：无显式参数。
+# 输出：返回类型声明为 `tuple[str, str]`。
+# 副作用：函数体直接调用 `tempfile.mkdtemp`、`str`、`(Path(d) / 'resource.py').write_text`、`Path`、`(Path(d) / 'sitecustomize.py').write_text`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def windows_shims() -> tuple[str, str]:
     """补齐 Windows 运行环境（不改任何被测脚本源码）：
       1) resource.py shim：Unix 专属模块，verify_fullblood_stability.py 顶层 import；
@@ -182,6 +246,15 @@ def windows_shims() -> tuple[str, str]:
     return d, d
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `print`、`preflight`、`db_guard`、`guards.append`、`run`、`results.append`、`windows_shims`、`sorted` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后条件分支，然后循环处理，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def main() -> int:
     results = []
     guards = []

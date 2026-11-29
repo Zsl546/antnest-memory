@@ -1,4 +1,11 @@
-﻿#Requires -Version 5.1
+﻿# --- 蚁巢 PowerShell 源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 命名格式：函数使用 Verb-Noun；参数和局部变量使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 主要实现逻辑：按 PowerShell 管道和 AST/文件 API 顺序执行；函数前的说明解释局部输入、输出与副作用。
+# 方案优势：参数化 PowerShell 脚本可直接调用系统 API，同时保留类型校验和结构化错误处理；
+# 相比外部拼装命令字符串，显式参数和原生命令更容易审计、排错和跨 PowerShell 版本验证。
 [CmdletBinding()]
 param(
     # 默认安装到兼容目录，品牌改名不迁移已有数据。
@@ -39,28 +46,76 @@ $ToolsRoot = Join-Path $InstallRoot 'tools'
 $LogRoot = Join-Path $InstallRoot 'logs'
 $StateFile = Join-Path $InstallRoot 'install-state.json'
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：生成并写回目标内容（函数 `Write-Step`）
+# 输入：`Message`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：把目标选择和副作用集中在一个函数中，便于校验参数、复用调用并统一错误处理；相比散落命令更容易审计影响范围。
 function Write-Step([string]$Message) {
     Write-Host "`n==> $Message" -ForegroundColor Cyan
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：生成并写回目标内容（函数 `Write-Ok`）
+# 输入：`Message`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：把目标选择和副作用集中在一个函数中，便于校验参数、复用调用并统一错误处理；相比散落命令更容易审计影响范围。
 function Write-Ok([string]$Message) {
     Write-Host "    [通过] $Message" -ForegroundColor Green
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：生成并写回目标内容（函数 `Write-Info`）
+# 输入：`Message`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：把目标选择和副作用集中在一个函数中，便于校验参数、复用调用并统一错误处理；相比散落命令更容易审计影响范围。
 function Write-Info([string]$Message) {
     Write-Host "    $Message" -ForegroundColor DarkGray
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Fail` 对应的单一 PowerShell 职责
+# 输入：`Message`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体未发现显式命令调用；副作用主要来自变量赋值或 PowerShell 表达式求值。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Fail([string]$Message) {
     throw $Message
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：检查条件并返回可通过性（函数 `Test-IsAdmin`）
+# 输入：无显式参数；可通过脚本变量或调用环境获得输入。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `New-Object`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含返回结果。
+# 优势：把检查条件封装成可复用函数，失败边界清楚；相比把断言写进长脚本，便于单独执行和定位回归。
 function Test-IsAdmin {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：解析路径、对象或标识（函数 `Resolve-Python311`）
+# 输入：无显式参数；可通过脚本变量或调用环境获得输入。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Get-Command`、`Out-String`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、异常捕获与回退、返回结果。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Resolve-Python311 {
     $py = Get-Command py.exe -ErrorAction SilentlyContinue
     if ($py) {
@@ -82,6 +137,14 @@ function Resolve-Python311 {
     return $null
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Ensure-Python311` 对应的单一 PowerShell 职责
+# 输入：无显式参数；可通过脚本变量或调用环境获得输入。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Resolve-Python311`、`Write-Ok`、`Get-Command`、`Fail`、`Write-Step`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、返回结果。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Ensure-Python311 {
     $python = Resolve-Python311
     if ($python) {
@@ -109,6 +172,14 @@ function Ensure-Python311 {
     return $python
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：执行可复用的内部或外部流程（函数 `Invoke-Download`）
+# 输入：`Uri`（String）、`OutFile`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Info`、`Invoke-WebRequest`、`Get-Command`、`Test-Path`、`Get-Item`、`Fail`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、异常捕获与回退。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Invoke-Download([string]$Uri, [string]$OutFile) {
     Write-Info "下载：$Uri"
     $oldProgress = $ProgressPreference
@@ -130,6 +201,14 @@ function Invoke-Download([string]$Uri, [string]$OutFile) {
     }
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Expand-ZipToFolder` 对应的单一 PowerShell 职责
+# 输入：`ZipPath`（String）、`Destination`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Test-Path`、`Remove-Item`、`New-Item`、`Out-Null`、`Expand-Archive`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Expand-ZipToFolder([string]$ZipPath, [string]$Destination) {
     if (Test-Path -LiteralPath $Destination) {
         Remove-Item -LiteralPath $Destination -Recurse -Force
@@ -138,11 +217,27 @@ function Expand-ZipToFolder([string]$ZipPath, [string]$Destination) {
     Expand-Archive -LiteralPath $ZipPath -DestinationPath $Destination -Force
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Find-FirstFile` 对应的单一 PowerShell 职责
+# 输入：`Root`（String）、`Name`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Get-ChildItem`、`Select-Object`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Find-FirstFile([string]$Root, [string]$Name) {
     Get-ChildItem -LiteralPath $Root -Recurse -File -Filter $Name |
         Select-Object -First 1 -ExpandProperty FullName
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：创建目录、对象或配置结构（函数 `New-RandomHex`）
+# 输入：`Bytes`（Int32），默认 `24`。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `New-Object`、`ForEach-Object`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含循环处理、异常捕获与回退、返回结果。
+# 优势：把目标选择和副作用集中在一个函数中，便于校验参数、复用调用并统一错误处理；相比散落命令更容易审计影响范围。
 function New-RandomHex([int]$Bytes = 24) {
     $buffer = New-Object byte[] $Bytes
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
@@ -154,6 +249,14 @@ function New-RandomHex([int]$Bytes = 24) {
     return -join ($buffer | ForEach-Object { $_.ToString('x2') })
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：解析路径、对象或标识（函数 `Resolve-JavaHome`）
+# 输入：无显式参数；可通过脚本变量或调用环境获得输入。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Test-Path`、`Join-Path`、`Where-Object`、`Get-ChildItem`、`Sort-Object`、`Select-Object`、`Get-Command`、`Write-Step` 等；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、返回结果。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Resolve-JavaHome {
     if ($env:JAVA_HOME -and (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME 'bin\java.exe'))) {
         return $env:JAVA_HOME
@@ -186,6 +289,14 @@ function Resolve-JavaHome {
     return $found.FullName
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Ensure-Neo4j` 对应的单一 PowerShell 职责
+# 输入：`JavaHome`（String）、`Password`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Join-Path`、`Where-Object`、`Select-Object`、`Test-Path`、`Write-Step`、`New-Item`、`Out-Null`、`Invoke-Download` 等；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、异常捕获与回退、返回结果。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Ensure-Neo4j {
     param([string]$JavaHome, [string]$Password)
 
@@ -256,6 +367,14 @@ function Ensure-Neo4j {
     return $existing
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Ensure-Qdrant` 对应的单一 PowerShell 职责
+# 输入：无显式参数；可通过脚本变量或调用环境获得输入。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Join-Path`、`Where-Object`、`Select-Object`、`Test-Path`、`Write-Ok`、`Write-Step`、`New-Item`、`Out-Null` 等；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、异常捕获与回退、返回结果。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Ensure-Qdrant {
     $candidates = @($QdrantExe, 'C:\qdrant\qdrant.exe', (Join-Path $ToolsRoot 'qdrant\qdrant.exe')) |
         Where-Object { $_ } | Select-Object -Unique
@@ -296,6 +415,14 @@ function Ensure-Qdrant {
     return $existing
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Copy-Package` 对应的单一 PowerShell 职责
+# 输入：无显式参数；可通过脚本变量或调用环境获得输入。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Step`、`New-Item`、`Out-Null`、`Join-Path`、`robocopy`、`Fail`、`Test-Path`、`Copy-Item` 等；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理。
+# 优势：把目标选择和副作用集中在一个函数中，便于校验参数、复用调用并统一错误处理；相比散落命令更容易审计影响范围。
 function Copy-Package {
     Write-Step "安装或升级到 $InstallRoot"
     New-Item -ItemType Directory -Path $InstallRoot -Force | Out-Null
@@ -334,6 +461,14 @@ function Copy-Package {
     Write-Ok '源码、服务脚本和文档已安装'
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Initialize-PythonEnvs` 对应的单一 PowerShell 职责
+# 输入：`Python`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Step`、`Join-Path`、`Test-Path`、`Fail`、`Write-Ok`、`New-Object`、`Remove-Item`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、异常捕获与回退。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Initialize-PythonEnvs([string]$Python) {
     Write-Step '创建隔离虚拟环境并安装锁定依赖'
     $map = [ordered]@{
@@ -383,6 +518,14 @@ print("MOS_TOKENIZER_PATCHED" if s2 != s else "MOS_TOKENIZER_ALREADY_PATCHED")
     }
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：安装或注册目标组件（函数 `Install-OfflineModel`）
+# 输入：无显式参数；可通过脚本变量或调用环境获得输入。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Step`、`Join-Path`、`New-Item`、`Out-Null`、`New-Object`、`Fail`、`Remove-Item`、`Test-Path` 等；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、异常捕获与回退。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Install-OfflineModel {
     Write-Step '下载离线 MiniLM ONNX 模型'
     $modelDir = Join-Path $AppRoot 'models\minilm-onnx'
@@ -432,10 +575,26 @@ if missing:
     Write-Ok $modelDir
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `ConvertTo-TomlLiteral` 对应的单一 PowerShell 职责
+# 输入：`Value`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体未发现显式命令调用；副作用主要来自变量赋值或 PowerShell 表达式求值。
+# 实现：依次包含返回结果。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function ConvertTo-TomlLiteral([string]$Value) {
     return "'" + $Value.Replace("'", "''") + "'"
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：生成并写回目标内容（函数 `Write-ServiceConfig`）
+# 输入：`JavaHome`（String）、`Neo4jDir`（String）、`QdrantDir`（String）、`Neo4jPassword`（String）、`LoreApiKey`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Join-Path`、`New-Object`、`Write-Ok`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：把目标选择和副作用集中在一个函数中，便于校验参数、复用调用并统一错误处理；相比散落命令更容易审计影响范围。
 function Write-ServiceConfig {
     param(
         [string]$JavaHome,
@@ -469,6 +628,14 @@ function Write-ServiceConfig {
     Write-Ok '生成 service\\config.ps1'
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Update-CodexConfig` 对应的单一 PowerShell 职责
+# 输入：`LoreApiKey`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Join-Path`、`New-Item`、`Out-Null`、`Test-Path`、`Get-Content`、`ConvertTo-TomlLiteral`、`Copy-Item`、`Write-Info` 等；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Update-CodexConfig {
     param([string]$LoreApiKey)
     $configDir = Join-Path $env:USERPROFILE '.codex'
@@ -532,6 +699,14 @@ MOS_API_URL = 'http://127.0.0.1:8001'
     Write-Ok "已合并 Codex MCP 配置：$configPath"
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：执行可复用的内部或外部流程（函数 `Invoke-WithNeuroEnv`）
+# 输入：`Python`（String）、`Script`（String）、`Arguments`（String[]），默认 `@()`。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Join-Path`、`Fail`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Invoke-WithNeuroEnv {
     param([string]$Python, [string]$Script, [string[]]$Arguments = @())
     $env:NEURO_PROJECT_ROOT = $AppRoot
@@ -543,6 +718,14 @@ function Invoke-WithNeuroEnv {
     if ($LASTEXITCODE -ne 0) { Fail "命令失败：$Script $($Arguments -join ' ')" }
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Initialize-MemoryStore` 对应的单一 PowerShell 职责
+# 输入：无显式参数；可通过脚本变量或调用环境获得输入。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Step`、`Join-Path`、`Fail`、`Invoke-WithNeuroEnv`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Initialize-MemoryStore {
     Write-Step '初始化主库、环境脑与本地投影'
     $rootPython = Join-Path $AppRoot '.venv\Scripts\python.exe'
@@ -557,6 +740,14 @@ function Initialize-MemoryStore {
         -Arguments @('--only','envs,vault,lorekey,loremodel,outbox,verify')
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Wait-Ports` 对应的单一 PowerShell 职责
+# 输入：`Ports`（Int32[]）、`TimeoutSeconds`（Int32），默认 `120`。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `New-Object`、`Start-Sleep`、`Fail`、`ForEach-Object`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、异常捕获与回退、返回结果。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Wait-Ports {
     param([int[]]$Ports, [int]$TimeoutSeconds = 120)
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
@@ -579,6 +770,14 @@ function Wait-Ports {
     Fail ('服务端口未就绪：' + (($Ports | ForEach-Object { $_ }) -join ', '))
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Save-InstallState` 对应的单一 PowerShell 职责
+# 输入：`Neo4jDir`（String）、`QdrantFile`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Join-Path`、`ConvertTo-Json`、`New-Object`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Save-InstallState {
     param([string]$Neo4jDir, [string]$QdrantFile)
     $state = [ordered]@{
@@ -600,6 +799,14 @@ function Save-InstallState {
     )
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：检查条件并返回可通过性（函数 `Test-PackageLayout`）
+# 输入：无显式参数；可通过脚本变量或调用环境获得输入。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Test-Path`、`Join-Path`、`Fail`、`Write-Ok`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理。
+# 优势：把检查条件封装成可复用函数，失败边界清楚；相比把断言写进长脚本，便于单独执行和定位回归。
 function Test-PackageLayout {
     $required = @(
         'VERSION',

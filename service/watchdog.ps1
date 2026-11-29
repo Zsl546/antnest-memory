@@ -1,5 +1,11 @@
-﻿# Neuro-Brain resident watchdog (standalone, no WorkBuddy session dependency).
-# Default: single check. -Daemon: keep parent alive, self-heal every 5 minutes.
+﻿# --- 蚁巢 PowerShell 源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 命名格式：函数使用 Verb-Noun；参数和局部变量使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 主要实现逻辑：按 PowerShell 管道和 AST/文件 API 顺序执行；函数前的说明解释局部输入、输出与副作用。
+# 方案优势：参数化 PowerShell 脚本可直接调用系统 API，同时保留类型校验和结构化错误处理；
+# 相比外部拼装命令字符串，显式参数和原生命令更容易审计、排错和跨 PowerShell 版本验证。
 param([switch]$Daemon)
 $ErrorActionPreference = 'Continue'
 $configPath = Join-Path $PSScriptRoot 'config.ps1'
@@ -18,6 +24,14 @@ New-Item -ItemType Directory -Path $pidRoot -Force | Out-Null
 New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
 $logFile = Join-Path $logRoot 'watchdog.log'
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Log` 对应的单一 PowerShell 职责
+# 输入：`msg`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Get-Date`、`Add-Content`、`Write-Output`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Log([string]$msg) {
     $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
     Add-Content -Path $logFile -Value $line -Encoding ASCII
@@ -38,6 +52,14 @@ $ownedVars = @(
     'NEO4J_URI','NEO4J_USER','NEO4J_PASSWORD','NEO4J_DB_NAME','EMBEDDING_DIMENSION','QDRANT_URL'
 )
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：启动服务或执行主流程（函数 `Start-Svc`）
+# 输入：`Name`（Object）、`Exe`（Object）、`ProcArgs`（Object）、`WorkDir`（Object）、`EnvMap`（Object）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Join-Path`、`Start-Process`、`Log`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、异常捕获与回退、返回结果。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Start-Svc {
     param($Name, $Exe, $ProcArgs, $WorkDir, $EnvMap)
     foreach ($v in $ownedVars) { [System.Environment]::SetEnvironmentVariable($v, $null) }
@@ -67,6 +89,14 @@ function Start-Svc {
     }
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：检查条件并返回可通过性（函数 `Test-Port`）
+# 输入：`port`（Int32）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Get-NetTCPConnection`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含返回结果。
+# 优势：把检查条件封装成可复用函数，失败边界清楚；相比把断言写进长脚本，便于单独执行和定位回归。
 function Test-Port([int]$port) {
     return [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
 }
@@ -74,6 +104,14 @@ function Test-Port([int]$port) {
 # 读取 Windows 当前保留的 TCP 端口区间。
 # Docker Desktop 无法绑定被 Windows 动态保留的固定端口；解析该表后才能区分
 # “容器启动慢”和“宿主机根本不允许绑定”，避免看门狗每轮无效重试。
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：读取并返回状态、配置或对象（函数 `Get-ExcludedTcpPortRanges`）
+# 输入：无显式参数；可通过脚本变量或调用环境获得输入。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `netsh`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、返回结果。
+# 优势：把目标选择和副作用集中在一个函数中，便于校验参数、复用调用并统一错误处理；相比散落命令更容易审计影响范围。
 function Get-ExcludedTcpPortRanges {
     $ranges = @()
     foreach ($line in (& netsh interface ipv4 show excludedportrange protocol=tcp 2>$null)) {
@@ -88,6 +126,14 @@ function Get-ExcludedTcpPortRanges {
 }
 
 # 判断一个固定端口是否落在 Windows TCP 保留区间内。
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：检查条件并返回可通过性（函数 `Test-PortExcluded`）
+# 输入：`Port`（Int32）、`Ranges`（Object[]）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体未发现显式命令调用；副作用主要来自变量赋值或 PowerShell 表达式求值。
+# 实现：依次包含条件判断、循环处理、返回结果。
+# 优势：把检查条件封装成可复用函数，失败边界清楚；相比把断言写进长脚本，便于单独执行和定位回归。
 function Test-PortExcluded {
     param([int]$Port, [object[]]$Ranges)
     foreach ($range in $Ranges) {
@@ -98,6 +144,14 @@ function Test-PortExcluded {
     return $false
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：检查条件并返回可通过性（函数 `Test-PidAlive`）
+# 输入：`name`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Join-Path`、`Test-Path`、`Get-Content`、`Get-Process`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、返回结果。
+# 优势：把检查条件封装成可复用函数，失败边界清楚；相比把断言写进长脚本，便于单独执行和定位回归。
 function Test-PidAlive([string]$name) {
     $pf = Join-Path $pidRoot "$name.pid"
     if (-not (Test-Path $pf)) { return $false }
@@ -109,6 +163,14 @@ function Test-PidAlive([string]$name) {
 # Docker 模式下仅对未发布宿主端口的服务执行定向重建。
 # 如果固定端口落在 Windows 动态保留区间，则短暂暂停 WinNAT，完成绑定后立即恢复；
 # 数据卷不重建，且同一个 compose 文件中的其他健康服务不会被强制重启。
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：执行可复用的内部或外部流程（函数 `Invoke-DockerCheck`）
+# 输入：无显式参数；可通过脚本变量或调用环境获得输入。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Get-Command`、`Log`、`Test-Path`、`Start-Process`、`Start-Sleep`、`Out-String`、`Where-Object`、`Test-Port` 等；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、异常捕获与回退、返回结果。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Invoke-DockerCheck {
     $docker = Get-Command docker.exe -ErrorAction SilentlyContinue
     if (-not $docker) {
@@ -246,6 +308,14 @@ $services = @(
     @{ Name='mos';       Port=8001; Exe=(Join-Path $venv 'mos\Scripts\python.exe');             ProcArgs='-m uvicorn memos.api.server_api:app --host 127.0.0.1 --port 8001'; WorkDir=$root; EnvMap=$mosEnv;       Tier=2 }
 )
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：执行可复用的内部或外部流程（函数 `Invoke-Check`）
+# 输入：无显式参数；可通过脚本变量或调用环境获得输入。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Log`、`Test-Port`、`Test-PidAlive`、`Where-Object`、`Start-Svc`、`Out-Null`、`Start-Sleep`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Invoke-Check {
     Log '=== watchdog pass start ==='
     $toStart = @()

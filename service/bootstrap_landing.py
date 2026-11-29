@@ -17,6 +17,16 @@ lore 引擎自愈（2026-11-24）：
   两边对不上 → 401。同时 embedding 模型布局与代码期望不符 → 写入 500。
   lorekey / loremodel 两个 stage 纯加法对齐，零配置改动、幂等可重跑。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：本地记忆系统落盘引导：幂等补齐未落盘项，使 Codex 可完整对接。 设计约束： - 纯加法：不改任何现有工具的业务分派语义，不改既有表结构。 - 幂等：可重复执行；环境库 IF NOT EXISTS、项目节点 source_url 稳定、溯源追加前查重。 - 环境变量与 C:\neuro-brain-service\codex_bridge.py 逐项对齐。 - 每阶段独立 try，单阶段失败不影响其他阶段，最终输出 JSON 报告。 用法： python C:\neuro
+# 主要实现逻辑：先加载依赖与符号，定义 12 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import argparse
@@ -40,6 +50,15 @@ LORE_MODEL_DST = LORE_HOME / "models" / "all-MiniLM-L6-v2"
 LORE_MODEL_SRC = PROJECT_ROOT / "models" / "minilm-onnx"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `align_env`。
+# 目的：与 codex_bridge.py 的 setdefault 完全对齐。
+# 输入：无显式参数。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `os.environ.pop`、`os.environ.setdefault`、`str`、`os.chdir`、`sys.path.insert`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后循环处理，然后状态准备，然后条件分支；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def align_env() -> None:
     """与 codex_bridge.py 的 setdefault 完全对齐。"""
     for key in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY",
@@ -63,10 +82,28 @@ def align_env() -> None:
         sys.path.insert(0, str(PROJECT_ROOT))
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_sha16`。
+# 目的：封装内部步骤 `_sha16`，限制实现细节的可见范围
+# 输入：`text`（str）。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `hashlib.sha256(text.encode('utf-8')).hexdigest`、`hashlib.sha256`、`text.encode`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _sha16(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `stage_envs`。
+# 目的：建 5 个环境大脑独立库（结构落盘，MemoryStore 自动建表）。
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `ENV_ROOT.mkdir`、`path.exists`、`str`、`NeuroBrain`、`brain.store.conn.execute`、`brain.store.conn.execute('SELECT COUNT(*) FROM memories').fetchone`、`brain.store.close`、`path.stat` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def stage_envs() -> dict:
     """建 5 个环境大脑独立库（结构落盘，MemoryStore 自动建表）。"""
     from orchestrator.hub_config import ENVIRONMENTS
@@ -90,6 +127,15 @@ def stage_envs() -> dict:
     return {"root": str(ENV_ROOT), "count": len(out), "envs": out}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `stage_vault`。
+# 目的：把 active 记忆投影到 Obsidian vault（单向，不反向污染）。
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `str`、`NeuroBrain`、`brain.snapshot_to_vault`、`brain.store.close`、`sorted`、`p.relative_to`、`VAULT.rglob`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def stage_vault() -> dict:
     """把 active 记忆投影到 Obsidian vault（单向，不反向污染）。"""
     from orchestrator.brain import NeuroBrain
@@ -102,6 +148,15 @@ def stage_vault() -> dict:
     return {"vault": str(VAULT), "projected": projected, "files": files}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `stage_deferred`。
+# 目的：补跑 deferred：幂等 promote 到项目库 + 追加 stored 溯源行（保留原 deferred 审计行）。
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `ProjectBrainRegistry.from_projects_yaml`、`str`、`sqlite3.connect`、`dict`、`conn.execute`、`conn.execute("SELECT COUNT(*) FROM ingest_provenance WHERE mem_id=? AND project=? AND sync_status='stored'", (mem_id, project)).fetchone`、`conn.execute('SELECT content FROM memories WHERE id=?', (mem_id,)).fetchone`、`failed.append` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def stage_deferred() -> dict:
     """补跑 deferred：幂等 promote 到项目库 + 追加 stored 溯源行（保留原 deferred 审计行）。"""
     from orchestrator.project_brain_registry import ProjectBrainRegistry
@@ -151,6 +206,15 @@ def stage_deferred() -> dict:
             "note": "append-only：原 deferred 行保留，状态按 mem_id 取最新 stored 行"}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `stage_lorekey`。
+# 目的：对齐 lore solo 模式的 root key 与部署配置（纯加法，幂等）。 lore 服务端鉴权走 get_store().lookup_api_key_by_hash()，key_hash 存于 ~/.lore/lore.db 的 api_keys 表；而 codex_bridge / config.toml / 等 7 处 配置统一使用 LORE_
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `LORE_DB.exists`、`hashlib.sha256(LORE_KEY.encode('utf-8')).hexdigest`、`hashlib.sha256`、`LORE_KEY.encode`、`sqlite3.connect`、`str`、`conn.execute('SELECT id,key_hash FROM api_keys WHERE revoked_at IS NULL ORDER BY id').fetchall`、`conn.execute` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后条件分支，然后状态准备，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def stage_lorekey() -> dict:
     """对齐 lore solo 模式的 root key 与部署配置（纯加法，幂等）。
 
@@ -201,6 +265,15 @@ def stage_lorekey() -> dict:
             "note": "不改动 config.toml / watchdog.ps1 / codex_bridge.py 等任何配置"}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `stage_loremodel`。
+# 目的：补齐 lore embedding 模型到代码期望路径（纯复制，幂等）。 lore/embed/local.py 的 _ensure_model 检查 ~/.lore/models/all-MiniLM-L6-v2/model.onnx 作为就绪标记，缺失时直连 HuggingFace 下载；本机离线 → WinError 10060 → POST /v1/
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `LORE_MODEL_DST.mkdir`、`src.exists`、`missing.append`、`dst.exists`、`dst.stat`、`src.stat`、`skipped.append`、`shutil.copy2` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def stage_loremodel() -> dict:
     """补齐 lore embedding 模型到代码期望路径（纯复制，幂等）。
 
@@ -235,6 +308,15 @@ def stage_loremodel() -> dict:
                      and (LORE_MODEL_DST / "tokenizer.json").exists()}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_outbox_pending`。
+# 目的：封装内部步骤 `_outbox_pending`，限制实现细节的可见范围
+# 输入：无显式参数。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `sqlite3.connect`、`str`、`conn.execute("SELECT COUNT(*) FROM outbox WHERE status='pending'").fetchone`、`conn.execute`、`conn.close`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _outbox_pending() -> int:
     conn = sqlite3.connect(str(MAIN_DB), timeout=10)
     try:
@@ -244,6 +326,15 @@ def _outbox_pending() -> int:
         conn.close()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_outbox_throttled`。
+# 目的：封装内部步骤 `_outbox_throttled`，限制实现细节的可见范围
+# 输入：无显式参数。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `sqlite3.connect`、`str`、`conn.execute("SELECT COUNT(*) FROM outbox WHERE status='pending' AND last_error LIKE '%429%'").fetchone`、`conn.execute`、`conn.close`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _outbox_throttled() -> int:
     conn = sqlite3.connect(str(MAIN_DB), timeout=10)
     try:
@@ -254,6 +345,15 @@ def _outbox_throttled() -> int:
         conn.close()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `stage_outbox`。
+# 目的：循环排空失败投递队列（依赖 lore 鉴权与 embedding 均可用）。 lore 服务端默认限流 RATE_LIMIT_MAX=100 / RATE_LIMIT_WINDOW=60s， 批量重放超过阈值会返回 429。因此： - 若队列已有 429 痕迹，先等一个窗口滑出（61s，留 1s 余量）； - 每批保守取 90 条（低于 100，给其他请求留
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `str`、`NeuroBrain`、`_outbox_throttled`、`time.sleep`、`range`、`drain_once`、`rounds.append`、`_outbox_pending` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def stage_outbox() -> dict:
     """循环排空失败投递队列（依赖 lore 鉴权与 embedding 均可用）。
 
@@ -291,6 +391,15 @@ def stage_outbox() -> dict:
     return result
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `stage_verify`。
+# 目的：只读汇总落盘状态。
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `sqlite3.connect`、`MAIN_DB.as_posix`、`str`、`conn.execute('SELECT COUNT(*) FROM memories').fetchone`、`conn.execute`、`dict`、`conn.execute('SELECT sync_status,COUNT(*) c FROM ingest_provenance GROUP BY sync_status').fetchall`、`conn.execute('SELECT status,COUNT(*) c FROM outbox GROUP BY status').fetchall` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def stage_verify() -> dict:
     """只读汇总落盘状态。"""
     conn = sqlite3.connect(f"file:{MAIN_DB.as_posix()}?mode=ro", uri=True)
@@ -319,6 +428,15 @@ STAGES = {"envs": stage_envs, "vault": stage_vault, "deferred": stage_deferred,
           "outbox": stage_outbox, "verify": stage_verify}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `argparse.ArgumentParser`、`ap.add_argument`、`ap.parse_args`、`align_env`、`s.strip`、`args.only.split`、`errors.append`、`STAGES[name]` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def main() -> int:
     ap = argparse.ArgumentParser(prog="bootstrap_landing")
     ap.add_argument("--only", default="envs,vault,deferred,lorekey,loremodel,verify",

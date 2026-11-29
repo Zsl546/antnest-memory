@@ -11,6 +11,16 @@ outbox_guard 恢复 enforce 默认真实执行（不再写死 dry_run=True）。
   python -m orchestrator.scheduler --forever       # 常驻（每天维护，每分钟 outbox）
   crontab 示例见同目录 CRON-TEMPLATE.txt
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：维护调度器（批次5）：让 maintain()/outbox 从"手动触发"变成"自动跑"。 【档0通电】单步改为三步：maintain → TTL 审核 + 陈旧候选扫描 → outbox 重放。 【全开关通电】再接入 S2 ttl_selfheal / S5 outbox_guard / S6 provenance_gc， 四段治理动作全部受 hardening.yaml 的 enabled 门控。 【真实落地 2026-11-25】保险栓已关闭：dry_run 全部由
+# 主要实现逻辑：先加载依赖与符号，定义 3 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import argparse
@@ -20,6 +30,15 @@ import time
 from .brain import NeuroBrain
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_extended`。
+# 目的：档0 + 全开关：TTL 审核 → A2 陈旧扫描 → S2/S5/S6 治理。 每步独立 try + enabled 门控，单步失败只记 *_error，不中断 outbox； dry_run 由配置决定（当前全部 false → 真实写库），A2 仍不自动纠错。
+# 输入：`brain`（NeuroBrain）。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `review_once`、`type`、`str`、`load_config`、`hstore.create_tables`、`StaleScanConfig`、`scan_once`、`out.get` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _extended(brain: NeuroBrain) -> dict:
     """档0 + 全开关：TTL 审核 → A2 陈旧扫描 → S2/S5/S6 治理。
 
@@ -100,6 +119,15 @@ def _extended(brain: NeuroBrain) -> dict:
     return out
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `tick`。
+# 目的：实现 `tick` 对应的单一职责，供模块内或外部调用
+# 输入：`brain`（NeuroBrain | None），默认 `None`。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `NeuroBrain`、`time.time`、`brain.maintain`、`str`、`out.update`、`_extended`、`drain_once`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后异常处理或降级，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def tick(brain: NeuroBrain | None = None) -> dict:
     brain = brain or NeuroBrain()
     out: dict = {"at": time.time()}
@@ -116,6 +144,15 @@ def tick(brain: NeuroBrain | None = None) -> dict:
     return out
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `run_forever`。
+# 目的：执行一段可复用的主流程并返回处理结果
+# 输入：`maintain_interval`（float），默认 `86400.0`、`outbox_interval`（float），默认 `60.0`。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `NeuroBrain`、`time.time`、`brain.maintain`、`_extended`、`drain_once`、`time.sleep`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后循环处理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def run_forever(maintain_interval: float = 86400.0, outbox_interval: float = 60.0):
     brain = NeuroBrain()
     last_maintain = 0.0

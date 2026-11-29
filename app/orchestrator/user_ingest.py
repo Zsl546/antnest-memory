@@ -20,6 +20,16 @@
 零内容语义判断：拆条是确定性保守切片（空行/编号/标点结构），分类与语义去重完全
 复用既有 brain.remember；本模块不做任何硬编码关键词语义拦截。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：用户资料入库服务（R1）——纯加法薄封装。 设计依据：`02-design/用户资料入库功能-设计-R1修订.md` §3.3 / §3.5 / D2 / D3 / D4 / D5。 三段编排： ① 用户向 ：逐条 ``brain.remember``（门控→去重→分类→分层→落通用库）， 复用已验证主路径，本模块不另写去重/门控逻辑，永不传 skip_dedup=True。 ② 项目本地向（Q2）：按 ``project`` 由注入的 ``kb_factory(slug)`
+# 主要实现逻辑：先加载依赖与符号，定义 2 个类，定义 2 个顶层函数，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import hashlib
@@ -36,6 +46,15 @@ _SENT_SPLIT = re.compile(r"(?<=[。；;！？!?])\s*|(?<=[.])\s+")  # 中文句/
 _PARA_SPLIT = re.compile(r"\n\s*\n")                            # 空行分段
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `split_conservative`。
+# 目的：按 D3 规则把整篇 content 切成「一条一事实」候选。 1) 空行分段；段内每行均为编号/项目符号 → 逐行成条（去掉前缀标记）。 2) 否则按中文句号/分号/叹问号、英文句点切句。 3) 相邻过短片段（< min_chars）向后合并；合并后仍过短则保留为单条， 交由 brain.remember 的 QualityGate 拦截（rejected
+# 输入：`content`（str）、关键字参数 `min_chars`（int），默认 `8`、关键字参数 `max_chars`（int），默认 `8000`。
+# 输出：返回类型声明为 `list[str]`。
+# 副作用：函数体直接调用 `content.strip`、`_PARA_SPLIT.split`、`para.strip`、`ln.strip`、`para.splitlines`、`all`、`_BULLET_RE.match`、`frags.append` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后条件分支，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def split_conservative(content: str, *, min_chars: int = 8,
                        max_chars: int = 8000) -> list[str]:
     """按 D3 规则把整篇 content 切成「一条一事实」候选。
@@ -83,11 +102,29 @@ def split_conservative(content: str, *, min_chars: int = 8,
     return merged
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_sha16`。
+# 目的：内容稳定摘要，用于 user:// source_url 幂等键（确定性格式转换）。
+# 输入：`text`（str）。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `hashlib.sha256(text.encode('utf-8')).hexdigest`、`hashlib.sha256`、`text.encode`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _sha16(text: str) -> str:
     """内容稳定摘要，用于 user:// source_url 幂等键（确定性格式转换）。"""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `IngestAck`。
+# 目的：批次级回执：计数 + id + 每条摘要（不含正文全文，控 token）。 三向回执 project_sync/summary/review 与 provenance 均为**批次级聚合**， 循环外初始化、逐条累加，不被后条覆盖。字段给默认值便于构造与 asdict。
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体直接调用 `field`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 @dataclass
 class IngestAck:
     """批次级回执：计数 + id + 每条摘要（不含正文全文，控 token）。
@@ -118,9 +155,27 @@ class IngestAck:
     note: str = "用户为权威源免审；通用库+项目库(按project)+provenance 独立表"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `UserIngestService`。
+# 目的：用户资料入库薄封装。所有外部依赖注入，构造期零 I/O、不触碰生产库。
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体直接调用 `float`、`self.now_fn`、`self._now`、`str(project or '').strip`、`str`、`IngestAck`、`bool`、`self.brain.cfg.degraded` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 class UserIngestService:
     """用户资料入库薄封装。所有外部依赖注入，构造期零 I/O、不触碰生产库。"""
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `__init__`。
+    # 目的：初始化对象依赖、内部状态和运行所需资源
+    # 输入：实例自身、`brain`、关键字参数 `kb_factory`，默认 `None`、关键字参数 `now_fn`，默认 `None`、关键字参数 `provenance_store`，默认 `None`、关键字参数 `max_items_hard`（int），默认 `500`、关键字参数 `sync_fn`，默认 `None`。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：状态准备；关键分支和回退以函数体为准。
+    # 优势：把依赖装配集中在初始化阶段，调用方无需重复构造内部对象；相比在每次方法调用时临时创建，生命周期更容易控制。
     def __init__(self, brain, *, kb_factory=None, now_fn=None,
                  provenance_store=None, max_items_hard: int = 500,
                  sync_fn=None):
@@ -132,9 +187,27 @@ class UserIngestService:
         # 缺省用 ingest_provenance 模块（可 monkeypatch write 注入失败，零污染）
         self.provenance_store = provenance_store or ingest_provenance
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_now`。
+    # 目的：封装内部步骤 `_now`，限制实现细节的可见范围
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `float`。
+    # 副作用：函数体直接调用 `float`、`self.now_fn`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _now(self) -> float:
         return float(self.now_fn())
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `ingest`。
+    # 目的：把用户资料入库，返回批次级三向回执。单条失败记 errors 继续，不回滚。
+    # 输入：实例自身、关键字参数 `items`，默认 `None`、关键字参数 `content`，默认 `None`、关键字参数 `mem_type`，默认 `None`、关键字参数 `importance`（float），默认 `1.0`、关键字参数 `project`（str），默认 `''`、关键字参数 `source`（str），默认 `'user'`、关键字参数 `max_items`（int），默认 `200`。
+    # 输出：返回类型声明为 `IngestAck`。
+    # 副作用：函数体直接调用 `self._now`、`str(project or '').strip`、`str`、`IngestAck`、`bool`、`self.brain.cfg.degraded`、`list`、`split_conservative` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后条件分支，然后异常处理或降级，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def ingest(self, *, items=None, content=None, mem_type=None,
                importance: float = 1.0, project: str = "", source: str = "user",
                max_items: int = 200) -> IngestAck:
@@ -314,28 +387,73 @@ class UserIngestService:
         return ack
 
     # ---- 批次级回执块（每次构造全新 dict，避免跨调用共享可变状态）----
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_project_sync_block`。
+    # 目的：封装内部步骤 `_project_sync_block`，限制实现细节的可见范围
+    # 输入：`project`（str）。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     @staticmethod
     def _project_sync_block(project: str) -> dict:
         return {"status": "skipped", "project": project, "stored": 0,
                 "duplicate": 0, "deferred": 0, "failed": 0, "skipped": 0,
                 "node_ids": [], "source_kind": "user", "note": ""}
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_summary_block`。
+    # 目的：封装内部步骤 `_summary_block`，限制实现细节的可见范围
+    # 输入：无显式参数。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     @staticmethod
     def _summary_block() -> dict:
         return {"status": "skipped", "done": 0, "failed": 0, "skipped": 0,
                 "summary_node_ids": [], "method": None}
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_review_block`。
+    # 目的：封装内部步骤 `_review_block`，限制实现细节的可见范围
+    # 输入：无显式参数。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     @staticmethod
     def _review_block() -> dict:
         return {"decision": "ACCEPTED_DIRECT", "reviewer": "user_authoritative",
                 "escalation_reason": None, "pending_id": None, "pending_count": 0,
                 "note": "用户为权威源，跳过 judge（模型裁决），不入待审队列"}
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_provenance_block`。
+    # 目的：封装内部步骤 `_provenance_block`，限制实现细节的可见范围
+    # 输入：无显式参数。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     @staticmethod
     def _provenance_block() -> dict:
         return {"status": "skipped", "rows_written": 0, "skipped": 0, "failed": 0,
                 "note": "append-only 审计链；duplicate 记原 mem_id；rejected 不写"}
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_detail`。
+    # 目的：每条摘要：不含正文全文（控 token）。
+    # 输入：`index`、`status`、`mem_id`、`mem_type`、`layers`、`p_status`、`s_status`、`prov_status`、`reason`，默认 `''`。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     @staticmethod
     def _detail(index, status, mem_id, mem_type, layers,
                 p_status, s_status, prov_status, reason="") -> dict:

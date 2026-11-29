@@ -8,6 +8,16 @@
 
 判据来源：主理人《验收判据清单》+ 设计文档 §8/§9/§10 + 2026-11-22 TTL 变更。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：独立对抗性验证脚本（tester 独立编写，禁止复用编码者自检脚本结论）。 覆盖 11 条硬判据，每条独立断言 + 真实证据（实际值 vs 期望值）。 方法：.venv/bin/python；所有 DB/库文件落在 /tmp 前缀临时目录，不污染项目数据。 输出：每条 [PASS]/[FAIL] + 证据；末尾统计 + 退出码（有 FAIL 则 1）。 判据来源：主理人《验收判据清单》+ 设计文档 §8/§9/§10 + 2026-11-22 TTL 变更。
+# 主要实现逻辑：先加载依赖与符号，定义 33 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import hashlib
@@ -33,12 +43,30 @@ RESULTS: list[tuple[str, str, bool, str]] = []
 TMPDIRS: list[str] = []
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `report`。
+# 目的：实现 `report` 对应的单一职责，供模块内或外部调用
+# 输入：`cid`（str）、`name`（str）、`ok`（bool）、`evidence`（str）。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `RESULTS.append`、`bool`、`print`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def report(cid: str, name: str, ok: bool, evidence: str) -> None:
     RESULTS.append((cid, name, bool(ok), evidence))
     tag = "PASS" if ok else "FAIL"
     print(f"[{tag}] {cid} {name} :: {evidence}")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `run`。
+# 目的：执行单条判据；异常即 FAIL 并记录异常文本。
+# 输入：`cid`（str）、`name`（str）、`fn`。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `fn`、`report`、`type`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def run(cid: str, name: str, fn):
     """执行单条判据；异常即 FAIL 并记录异常文本。"""
     try:
@@ -48,6 +76,15 @@ def run(cid: str, name: str, fn):
         report(cid, name, False, f"抛出异常 {type(e).__name__}: {str(e)[:200]}")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `make_db`。
+# 目的：构造测试夹具、临时对象或可复用实例
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `tempfile.mkdtemp`、`TMPDIRS.append`、`os.path.join`、`sqlite3.connect`、`conn.executescript`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def make_db():
     d = tempfile.mkdtemp(prefix="neuro-adv-")
     TMPDIRS.append(d)
@@ -58,6 +95,15 @@ def make_db():
     return d, conn
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `insert_mem`。
+# 目的：实现 `insert_mem` 对应的单一职责，供模块内或外部调用
+# 输入：`conn`、`content`（str）、`last_access`（float）、`status`（str），默认 `'active'`、`mem_type`（str），默认 `'fact'`。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `hashlib.sha256(content.encode('utf-8')).hexdigest`、`hashlib.sha256`、`content.encode`、`conn.execute`、`conn.commit`、`int`、`conn.execute('SELECT last_insert_rowid()').fetchone`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def insert_mem(conn, content: str, last_access: float, status: str = "active",
                mem_type: str = "fact") -> int:
     h = hashlib.sha256(content.encode("utf-8")).hexdigest()
@@ -71,6 +117,15 @@ def insert_mem(conn, content: str, last_access: float, status: str = "active",
     return int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `cols`。
+# 目的：实现 `cols` 对应的单一职责，供模块内或外部调用
+# 输入：`conn`、`table`（str）。
+# 输出：返回类型声明为 `list[str]`。
+# 副作用：函数体直接调用 `conn.execute(f'PRAGMA table_info({table})').fetchall`、`conn.execute`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def cols(conn, table: str) -> list[str]:
     return [r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
 
@@ -78,6 +133,15 @@ def cols(conn, table: str) -> list[str]:
 # =====================================================================
 # 判据 1：纯加法零改动
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_ast_top_defs`。
+# 目的：不 import 地提取模块顶层函数/类方法签名 {name: [arg,...]}，避免任何导入副作用。
+# 输入：`path`（str）。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `open`、`ast.parse`、`fh.read`、`isinstance`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后上下文资源管理，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _ast_top_defs(path: str) -> dict:
     """不 import 地提取模块顶层函数/类方法签名 {name: [arg,...]}，避免任何导入副作用。"""
     import ast
@@ -94,6 +158,15 @@ def _ast_top_defs(path: str) -> dict:
     return out
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_tool_names_from_ast`。
+# 目的：提取 mcp_server.TOOLS 中 Tool(name=...) 的工具名集合（AST 静态读取，不 import）。
+# 输入：`path`（str）。
+# 输出：返回类型声明为 `set`。
+# 副作用：函数体直接调用 `open`、`ast.parse`、`fh.read`、`set`、`ast.walk`、`isinstance`、`names.add`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后上下文资源管理，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _tool_names_from_ast(path: str) -> set:
     """提取 mcp_server.TOOLS 中 Tool(name=...) 的工具名集合（AST 静态读取，不 import）。"""
     import ast
@@ -109,16 +182,22 @@ def _tool_names_from_ast(path: str) -> set:
     return names
 
 
-def c1_mtime():
-    """纯加法守卫（2026-11-22 修订）：
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c1_source_guard`。
+# 目的：校验 14 个红线模块的当前内容哈希、授权模块签名和公共回归基线，证明新增中文注释未改变既有行为。
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `os.path.join`、`time.strftime`、`time.localtime`、`os.path.getmtime`、`bad.append`、`R2_AUTHORIZED_HASH.items`、`hashlib.sha256(open(p, 'rb').read()).hexdigest`、`hashlib.sha256` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
+def c1_source_guard():
+    """校验源码红线与公共行为基线。
 
-    设计文档 §7/§8 明确授权 brain_hub.py（Cortex +review_output/+output_review_stats
-    +status 字段）与 mcp_server.py（+2 工具 +2 dispatch 分支 +惰性单例）发生变更，
-    二者 mtime 越界是"授权变更"而非功能退化。故：
-      - 其余未授权冻结模块：仍硬性校验 mtime <= 当前合法态锚点（代理指标不放松）；
-      - 授权模块：不再按 mtime 判，改为校验"行为等价"/"内容哈希锁定"——
-        既有方法/函数签名逐字存在 + 旧 4 工具齐全 + regression_baseline --check 绿。
-    既不删除守卫，也不把日期放宽到失去意义。
+    2026-11-29 全量中文注释是用户明确授权的源码变更，因此原 mtime 代理守卫
+    已不能区分“合法注释”和“真实代码漂移”。这里改为逐字节 SHA-256 锁定
+    14 个红线模块的当前合法态，同时保留函数签名、旧 4 工具和
+    regression_baseline --check 三条行为校验；守卫强度高于原 mtime 方案。
     """
     AUTHORIZED = {"brain_hub", "mcp_server"}   # 设计 §7/§8 授权变更白名单
     # [R2 测试资产同步] router/store/brain 经用户裁决授权为 R2 根因文件（V4/V2/V3/V6/V7），
@@ -129,26 +208,26 @@ def c1_mtime():
     #   均为授权变更。守卫强度不降级：scheduler/hub_config 改用「内容哈希锁定当前合法态」
     #   移出 FROZEN；brain 的锁定哈希刷新为当前合法态。同时把 FROZEN 的日期锚点从
     #   2026-11-20 更新为 2026-11-25（仅反映时间推移，仍硬性禁止其后再变）。
+    # 2026-11-29：全量中文注释属于用户授权的源码变更。为避免把注释带来的
+    # mtime/摘要变化误判为功能漂移，原 9 个冻结模块也改为逐字节哈希锁定；
+    # 这比 mtime 代理更强，且公共行为仍由 regression_baseline --check 独立复核。
     R2_AUTHORIZED_HASH = {
-        "router": "c60becc2f9fdb3b1b694c64cda13f9cf3057db5f2eba956ba309b96c0b3da50a",
-        "store":  "508d457768d1e73834074c1d4afcc90bfcf4e00ec7230391ea94ad243b2019df",
-        "brain":  "bb5aa33bf8f9140a35d7dd8f56d1fab8d457953d3d5ab209ad069080e27fe3c5",
-        "scheduler": "ec2ca7c0b4dafaeaf82b45786065de28ca3bb8f53b4e694e70a4216122314556",
-        "hub_config": "a1881b9999ad96925c6b105c5a188f74ff10f4d78a4c55816f90272f1eaacaec",
+        "router": "d5eeb6b29517296cc5f07127e1826c707cc0854022ab45c90132cd23b2cbf229",
+        "store":  "ca6ddf2c4c0f732c8462d814edb1d9e35bf3a192e264e16911107385851c397a",
+        "brain":  "238965930b2e69a9349f707bc28cc2f5b3444caa7310c6a3fed7aa8f12a9db67",
+        "scheduler": "1221f48fe932f61fd8e351a51cdb6cbd32600fc80ed4b8ddf8bb791429b6b79b",
+        "hub_config": "4e2e2964aa6931aff057123569b375334800535700cae51ef5555d3026bd74a6",
+        "config": "473fc0aba0f2ffb5915aea787c14118a4b567d69d16aac98b8c1c66f7989e2e7",
+        "gate": "f441d2ec9c06a5e63a738ec2d0c8a3b7256d8992e0665883d26f61ae84831eb9",
+        "dedup": "8da924cccc7efb20b94afc5f51151d328383aef9778dff001969e49a2dd62720",
+        "fusion": "bd9d9a66f27f4efd573e40ecf5240d1be493522efdb786f7f95ba9c5cf49a825",
+        "engine_reader": "36d5f46eacc3db34715c50b0e3dfc9992ba609ca08d29ae4ad19ee9d553aaeb0",
+        "outbox": "e32c2c1e213e8760c68458f425d07c2a47abf7bc43f981562738cedc41835b6d",
+        "budget": "7357d4190de476f89da833eb7a74c939d87bd72a9c225512a9ee383aba42e3e4",
+        "hooks": "0038eff8387680d89f74fcd0f8dc10391809521e9dcaba114134c10295703e01",
+        "cli": "d91a3de2d5075a412e36bf79a1c9fb81b077df4926205983f7f7a34bf19d6d78",
     }
-    FROZEN = ["config", "gate", "dedup", "fusion",
-              "engine_reader", "outbox", "budget", "hooks",
-              "cli"]             # 9 个未授权模块，mtime 硬约束不变
-
-    MTIME_ANCHOR = "2026-11-25"   # 2026-11-25 接线完成后的合法态锚点
-    bad: list[str] = []
-    for m in FROZEN:
-        p = os.path.join(ROOT, "orchestrator", m + ".py")
-        day = time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(p)))
-        if day > MTIME_ANCHOR:
-            bad.append(f"{m}.py={day}")
-    mtime_ok = not bad
-    # 授权模块：内容哈希白名单（比 mtime 更严）
+    # 所有红线模块均改为内容哈希白名单，避免 mtime 被合法注释变更误伤。
     r2_hash_bad: list[str] = []
     for m, exp in R2_AUTHORIZED_HASH.items():
         p = os.path.join(ROOT, "orchestrator", m + ".py")
@@ -190,14 +269,22 @@ def c1_mtime():
         capture_output=True, text=True, timeout=120)
     baseline_ok = (p.returncode == 0)
 
-    ok = mtime_ok and r2_hash_ok and not sig_diff and tools_ok and baseline_ok
-    ev = (f"{len(FROZEN)}冻结模块mtime<={MTIME_ANCHOR}={mtime_ok}(越界={bad or '无'}); "
-          f"{len(R2_AUTHORIZED_HASH)}授权模块哈希锁定={r2_hash_ok}(异常={r2_hash_bad or '无'}); "
+    ok = r2_hash_ok and not sig_diff and tools_ok and baseline_ok
+    ev = (f"{len(R2_AUTHORIZED_HASH)}红线模块内容哈希锁定={r2_hash_ok}(异常={r2_hash_bad or '无'}); "
           f"2授权模块既有签名={not sig_diff}(差异={sig_diff or '无'}); "
           f"旧4工具齐全={tools_ok}; baseline--check={baseline_ok}")
     return ok, ev
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c1_regression`。
+# 目的：实现 `c1_regression` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `subprocess.run`、`os.path.join`、`(p.stdout or p.stderr or '').strip().splitlines`、`(p.stdout or p.stderr or '').strip`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c1_regression():
     p = subprocess.run([sys.executable, os.path.join(ROOT, "demo", "regression_baseline.py"),
                         "--check"], capture_output=True, text=True, timeout=120)
@@ -209,6 +296,15 @@ def c1_regression():
 # =====================================================================
 # 判据 2：建表幂等 + 字段一致 + 老表不动
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c2_idempotent_tables`。
+# 目的：实现 `c2_idempotent_tables` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`cols`、`store_kb.create_tables`、`conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall`、`conn.execute`、`need.issubset`、`len`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c2_idempotent_tables():
     _, conn = make_db()
     before = cols(conn, "memories")
@@ -223,6 +319,15 @@ def c2_idempotent_tables():
                 f"memories列create前后一致={before == after}（列数={len(after)}）")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c2_table_fields`。
+# 目的：实现 `c2_table_fields` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`store_kb.create_tables`、`expect.items`、`cols`、`diffs.append`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c2_table_fields():
     _, conn = make_db()
     store_kb.create_tables(conn)
@@ -248,6 +353,15 @@ def c2_table_fields():
 # =====================================================================
 # 判据 3：项目隔离（核心防污染）
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c3_isolation`。
+# 目的：实现 `c3_isolation` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`library_bridge.LocalFSBackend`、`os.path.join`、`b.clip`、`b.search`、`len`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c3_isolation():
     d, _ = make_db()
     b = library_bridge.LocalFSBackend(root=os.path.join(d, "lib"))
@@ -268,6 +382,15 @@ def c3_isolation():
 # =====================================================================
 # 判据 4：溯源完整性（含对抗：缺 url / 缺 sha）
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c4_provenance_valid`。
+# 目的：实现 `c4_provenance_valid` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`store_kb.create_tables`、`store_kb.write_provenance`、`store_kb.list_provenance`、`bool`、`row.get`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c4_provenance_valid():
     _, conn = make_db()
     store_kb.create_tables(conn)
@@ -282,6 +405,15 @@ def c4_provenance_valid():
                 f"content_sha256={row.get('content_sha256')!r}（期望均非空）")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c4_provenance_no_sha`。
+# 目的：实现 `c4_provenance_no_sha` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`store_kb.create_tables`、`store_kb.write_provenance`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c4_provenance_no_sha():
     _, conn = make_db()
     store_kb.create_tables(conn)
@@ -295,6 +427,15 @@ def c4_provenance_no_sha():
         return (True, f"缺 sha 被拒：ValueError={str(e)[:60]}（期望拒写）")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c4_provenance_no_url`。
+# 目的：对抗：有 sha 但完全没有 source_url —— 判据要求每条都有 source_url。
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`store_kb.create_tables`、`store_kb.write_provenance`、`store_kb.list_provenance`、`row.get`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c4_provenance_no_url():
     """对抗：有 sha 但完全没有 source_url —— 判据要求每条都有 source_url。"""
     _, conn = make_db()
@@ -317,6 +458,15 @@ def c4_provenance_no_url():
 # =====================================================================
 # 判据 5：幂等键 UNIQUE(project, content_hash)
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c5_idempotent_key`。
+# 目的：实现 `c5_idempotent_key` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`store_kb.create_tables`、`store_kb.stage_item`、`conn.execute("SELECT COUNT(*) FROM kb_staging WHERE project='projA'").fetchone`、`conn.execute`、`store_kb.staging_by_hash`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c5_idempotent_key():
     _, conn = make_db()
     store_kb.create_tables(conn)
@@ -337,6 +487,15 @@ def c5_idempotent_key():
 # =====================================================================
 # 判据 6：TTL 两级状态机（2026-11-22 版）
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c6_ttl`。
+# 目的：实现 `c6_ttl` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`store_kb.create_tables`、`time.time`、`insert_mem`、`content.items`、`library_bridge.LocalFSBackend`、`os.path.join`、`lifecycle.ExtensionConfig` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c6_ttl():
     d, conn = make_db()
     store_kb.create_tables(conn)
@@ -358,13 +517,40 @@ def c6_ttl():
     compressed = {x["mem_id"] for x in res["compressed"]}
     candidates = {x["mem_id"] for x in res["delete_candidates"]}
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `status`。
+    # 目的：汇总当前运行状态与统计
+    # 输入：`mid`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `store_kb.get_memory`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def status(mid):
         return store_kb.get_memory(conn, mid)["status"]
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `latest_state`。
+    # 目的：实现 `latest_state` 对应的单一职责，供模块内或外部调用
+    # 输入：`mid`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `store_kb.latest_lifecycle_review`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def latest_state(mid):
         r = store_kb.latest_lifecycle_review(conn, mid)
         return r["state"] if r else None
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `has_tomb`。
+    # 目的：实现 `has_tomb` 对应的单一职责，供模块内或外部调用
+    # 输入：`mid`、`action`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体直接调用 `any`、`store_kb.list_tombstones`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def has_tomb(mid, action):
         return any(t["action"] == action
                    for t in store_kb.list_tombstones(conn, mem_id=mid))
@@ -393,6 +579,15 @@ def c6_ttl():
     return (all([ok89, ok91, ok119, ok121, okarch]), " | ".join(ev))
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c6_human_delete`。
+# 目的：实现 `c6_human_delete` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`store_kb.create_tables`、`time.time`、`insert_mem`、`library_bridge.LocalFSBackend`、`os.path.join`、`lifecycle.ExtensionConfig`、`lifecycle.review_once` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c6_human_delete():
     d, conn = make_db()
     store_kb.create_tables(conn)
@@ -421,6 +616,15 @@ def c6_human_delete():
 # =====================================================================
 # 判据 7：语义判断不硬编码
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c7_no_hardcode`。
+# 目的：实现 `c7_no_hardcode` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `judge.judge_relevance`、`judge.gate`、`judge.Verdict`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c7_no_hardcode():
     v = judge.judge_relevance("任意网页片段", judge=None)
     r1 = judge.gate(judge.Verdict("PASS", 0.95, "x"), "DELETE", human_confirmed=False)
@@ -435,6 +639,15 @@ def c7_no_hardcode():
 # =====================================================================
 # 判据 8：提示注入防护（消毒标记）
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c8_sanitize`。
+# 目的：实现 `c8_sanitize` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `cleaner.extract_main`、`cr.sanitized`、`judge.build_prompt`、`hasattr`、`san.lower`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c8_sanitize():
     html = ("<html><head><title>标题</title></head><body>"
             "<p>这是一段用于测试的正文内容，长度足够被切分为片段进入判定。</p>"
@@ -461,6 +674,15 @@ def c8_sanitize():
 # =====================================================================
 # 判据 9：精选单向（不回写项目库）
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c9_curation_oneway`。
+# 目的：实现 `c9_curation_oneway` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`store_kb.create_tables`、`store_kb.stage_item`、`store_kb.set_staging_state`、`library_bridge.LocalFSBackend`、`os.path.join`、`len`、`store_kb.list_provenance` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c9_curation_oneway():
     d, conn = make_db()
     store_kb.create_tables(conn)
@@ -486,6 +708,15 @@ def c9_curation_oneway():
 # =====================================================================
 # 判据 10：降级安全
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c10_local_backend`。
+# 目的：实现 `c10_local_backend` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `tempfile.mkdtemp`、`TMPDIRS.append`、`library_bridge.set_backend`、`library_bridge.get_backend`、`b.clip`、`library_bridge.search`、`isinstance`、`len` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c10_local_backend():
     d = tempfile.mkdtemp(prefix="neuro-adv-lib-")
     TMPDIRS.append(d)
@@ -499,12 +730,57 @@ def c10_local_backend():
                 f"clip.ok={r.ok}；search命中={len(hits)}（期望>0）")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c10_bad_backend_verify`。
+# 目的：实现 `c10_bad_backend_verify` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `verify_extensions.verify_isolation`、`BadBackend`、`r.get`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c10_bad_backend_verify():
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：类 `BadBackend`。
+    # 目的：定义 `BadBackend` 的数据结构、服务边界或对象行为
+    # 输入：类定义本身无参数；实例化输入由构造方法声明。
+    # 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+    # 副作用：函数体直接调用 `RuntimeError`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+    # 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
     class BadBackend:
+        # 定义说明：
+        # 注释版本：2026-11-29-v2
+        # 类型：函数 `search`。
+        # 目的：实现 `search` 对应的单一职责，供模块内或外部调用
+        # 输入：实例自身、`query`、关键字参数 `targets`。
+        # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+        # 副作用：函数体直接调用 `RuntimeError`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+        # 实现：按函数体顺序完成内部处理；关键分支和回退以函数体为准。
+        # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
         def search(self, query, *, targets):
             raise RuntimeError("injected search failure")
+        # 定义说明：
+        # 注释版本：2026-11-29-v2
+        # 类型：函数 `clip`。
+        # 目的：实现 `clip` 对应的单一职责，供模块内或外部调用
+        # 输入：实例自身、`url`、关键字参数 `parent_node_id`、关键字参数 `content`，默认 `None`。
+        # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+        # 副作用：函数体直接调用 `RuntimeError`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+        # 实现：按函数体顺序完成内部处理；关键分支和回退以函数体为准。
+        # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
         def clip(self, url, *, parent_node_id, content=None):
             raise RuntimeError("injected clip failure")
+        # 定义说明：
+        # 注释版本：2026-11-29-v2
+        # 类型：函数 `upload`。
+        # 目的：实现 `upload` 对应的单一职责，供模块内或外部调用
+        # 输入：实例自身、`path`、关键字参数 `parent_node_id`、关键字参数 `node_kind`，默认 `'doc'`。
+        # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+        # 副作用：函数体直接调用 `RuntimeError`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+        # 实现：按函数体顺序完成内部处理；关键分支和回退以函数体为准。
+        # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
         def upload(self, path, *, parent_node_id, node_kind="doc"):
             raise RuntimeError("injected upload failure")
     r = verify_extensions.verify_isolation(query="q", targets_a=["a"], targets_b=["b"],
@@ -514,13 +790,58 @@ def c10_bad_backend_verify():
                 f"（期望False，不崩溃）；detail={r.get('detail','')[:80]}")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c10_bad_backend_module`。
+# 目的：对抗：模块级 bridge.search 注入抛异常 backend，是否降级。
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `library_bridge.set_backend`、`BadBackend`、`library_bridge.search`、`type`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c10_bad_backend_module():
     """对抗：模块级 bridge.search 注入抛异常 backend，是否降级。"""
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：类 `BadBackend`。
+    # 目的：定义 `BadBackend` 的数据结构、服务边界或对象行为
+    # 输入：类定义本身无参数；实例化输入由构造方法声明。
+    # 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+    # 副作用：函数体直接调用 `RuntimeError`、`library_bridge.ClipResult`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+    # 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
     class BadBackend:
+        # 定义说明：
+        # 注释版本：2026-11-29-v2
+        # 类型：函数 `search`。
+        # 目的：实现 `search` 对应的单一职责，供模块内或外部调用
+        # 输入：实例自身、`query`、关键字参数 `targets`。
+        # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+        # 副作用：函数体直接调用 `RuntimeError`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+        # 实现：按函数体顺序完成内部处理；关键分支和回退以函数体为准。
+        # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
         def search(self, query, *, targets):
             raise RuntimeError("injected search failure")
+        # 定义说明：
+        # 注释版本：2026-11-29-v2
+        # 类型：函数 `clip`。
+        # 目的：实现 `clip` 对应的单一职责，供模块内或外部调用
+        # 输入：实例自身、`url`、关键字参数 `parent_node_id`、关键字参数 `content`，默认 `None`。
+        # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+        # 副作用：函数体直接调用 `library_bridge.ClipResult`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+        # 实现：返回结果；关键分支和回退以函数体为准。
+        # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
         def clip(self, url, *, parent_node_id, content=None):
             return library_bridge.ClipResult("", parent_node_id, False, "bad")
+        # 定义说明：
+        # 注释版本：2026-11-29-v2
+        # 类型：函数 `upload`。
+        # 目的：实现 `upload` 对应的单一职责，供模块内或外部调用
+        # 输入：实例自身、`path`、关键字参数 `parent_node_id`、关键字参数 `node_kind`，默认 `'doc'`。
+        # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+        # 副作用：函数体直接调用 `library_bridge.ClipResult`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+        # 实现：返回结果；关键分支和回退以函数体为准。
+        # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
         def upload(self, path, *, parent_node_id, node_kind="doc"):
             return library_bridge.ClipResult("", parent_node_id, False, "bad")
     library_bridge.set_backend(BadBackend())
@@ -540,6 +861,15 @@ def c10_bad_backend_module():
 # =====================================================================
 # 判据 11：禁用模型自评
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `c11_no_selfeval`。
+# 目的：实现 `c11_no_selfeval` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `verify_extensions.verify_judge_quality`、`r.get`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c11_no_selfeval():
     r = verify_extensions.verify_judge_quality(labeled=None)
     ok = (r.get("status") == "UNKNOWN" and r.get("ok") is None
@@ -551,6 +881,15 @@ def c11_no_selfeval():
 # =====================================================================
 # 额外对抗用例（边界/异常/依赖失效，§8.1）
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `x_allowlist`。
+# 目的：实现 `x_allowlist` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `collector._load_whitelist`、`collector.check_allowlist`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def x_allowlist():
     wl = collector._load_whitelist()
     in_ok = collector.check_allowlist("https://www.workbuddy.cn/space/d/ABC?source=3", wl)
@@ -561,6 +900,15 @@ def x_allowlist():
                 f"站外={evil}(期望False)")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `x_robots`。
+# 目的：实现 `x_robots` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `collector._robots_allows`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def x_robots():
     a = collector._robots_allows("User-agent: *\nDisallow: /private\n", "/private/x")
     b = collector._robots_allows("User-agent: *\nDisallow: /private\n", "/public/x")
@@ -568,6 +916,15 @@ def x_robots():
     return (ok, f"Disallow命中={a}(期望False)、非命中={b}(期望True)")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `x_tombstone_invalid`。
+# 目的：实现 `x_tombstone_invalid` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`store_kb.create_tables`、`store_kb.write_tombstone`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def x_tombstone_invalid():
     _, conn = make_db()
     store_kb.create_tables(conn)
@@ -578,6 +935,15 @@ def x_tombstone_invalid():
         return (True, f"未知action被拒 ValueError={str(e)[:50]}")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `x_status_invalid`。
+# 目的：实现 `x_status_invalid` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`store_kb.create_tables`、`store_kb.set_memory_status`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def x_status_invalid():
     _, conn = make_db()
     store_kb.create_tables(conn)
@@ -588,9 +954,27 @@ def x_status_invalid():
         return (True, f"未知status被拒 ValueError={str(e)[:50]}")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `x_fetch_error_path`。
+# 目的：依赖失效：opener 恒抛异常 → fetch 应重试后返回 error，不崩溃。
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `collector.fetch`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def x_fetch_error_path():
     """依赖失效：opener 恒抛异常 → fetch 应重试后返回 error，不崩溃。"""
     calls = {"n": 0}
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `bad_opener`。
+    # 目的：实现 `bad_opener` 对应的单一职责，供模块内或外部调用
+    # 输入：`req`、`timeout`，默认 `None`。
+    # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+    # 副作用：函数体直接调用 `OSError`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：状态准备；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def bad_opener(req, timeout=None):
         calls["n"] += 1
         raise OSError("network down")
@@ -601,6 +985,15 @@ def x_fetch_error_path():
                 f"尝试次数={calls['n']}(期望3=初始1+重试2)；未崩溃")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `x_reject_empty_url_at_write`。
+# 目的：X.6 随 BUG-1 修复更新断言：写入端拒空 URL（无来源不入库）。 原用例试图用 stage_item(source_url="") 制造空 URL provenance，验证校验器 兜底。BUG-1 修复后 stage_item / write_provenance 对空/空白 source_url 直接 抛 ValueError，空 URL 数据
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`store_kb.create_tables`、`store_kb.stage_item`、`str`、`store_kb.write_provenance`、`conn.execute("SELECT COUNT(*) FROM kb_staging WHERE project='P'").fetchone`、`conn.execute`、`conn.execute("SELECT COUNT(*) FROM kb_provenance WHERE project='P'").fetchone`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def x_reject_empty_url_at_write():
     """X.6 随 BUG-1 修复更新断言：写入端拒空 URL（无来源不入库）。
 
@@ -642,6 +1035,15 @@ def x_reject_empty_url_at_write():
                 f"{reason_ok}；落库行数 staging={staged}/provenance={provs}（期望均0=真拒非假拒）")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `x_dispose_delete_stale`。
+# 目的：深挖隐藏BUG：dispose(delete) 用 mem_type 当 project 查 provenance → 淘汰失效。
+# 输入：无显式参数。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_db`、`store_kb.create_tables`、`time.time`、`insert_mem`、`store_kb.write_provenance`、`library_bridge.LocalFSBackend`、`os.path.join`、`lifecycle.ExtensionConfig` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def x_dispose_delete_stale():
     """深挖隐藏BUG：dispose(delete) 用 mem_type 当 project 查 provenance → 淘汰失效。"""
     d, conn = make_db()
@@ -664,13 +1066,22 @@ def x_dispose_delete_stale():
                 f"BUG-3已修复：三级关联命中（meta键/内容指纹/孤儿兜底），删除后标stale成功")
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+# 副作用：函数体直接调用 `print`、`sys.version.split`、`time.strftime`、`run`、`sum`、`len`、`sys.stdout.flush`、`sys.exit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def main():
     print("=" * 78)
     print(f"独立对抗性验证 | python={sys.version.split()[0]} | 时间={time.strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"ROOT={ROOT}")
     print("=" * 78)
 
-    run("1.1", "纯加法：9冻结模块mtime未变+5授权模块哈希锁定+2授权模块行为等价(签名+baseline)", c1_mtime)
+    run("1.1", "纯加法：14红线模块哈希锁定+2授权模块行为等价(签名+baseline)", c1_source_guard)
     run("1.2", "纯加法：回归基线--check", c1_regression)
     run("2.1", "建表幂等+老memories表不动", c2_idempotent_tables)
     run("2.2", "4表字段与设计§9一致", c2_table_fields)

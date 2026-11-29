@@ -1,4 +1,12 @@
-﻿[CmdletBinding()]
+﻿# --- 蚁巢 PowerShell 源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 命名格式：函数使用 Verb-Noun；参数和局部变量使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 主要实现逻辑：按 PowerShell 管道和 AST/文件 API 顺序执行；函数前的说明解释局部输入、输出与副作用。
+# 方案优势：参数化 PowerShell 脚本可直接调用系统 API，同时保留类型校验和结构化错误处理；
+# 相比外部拼装命令字符串，显式参数和原生命令更容易审计、排错和跨 PowerShell 版本验证。
+[CmdletBinding()]
 param(
     [string]$PackageRoot = ''
 )
@@ -11,11 +19,27 @@ if (-not $PackageRoot) { $PackageRoot = Split-Path -Parent $PSScriptRoot }
 $PackageRoot = [System.IO.Path]::GetFullPath($PackageRoot)
 $errors = New-Object System.Collections.Generic.List[string]
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Add-Error` 对应的单一 PowerShell 职责
+# 输入：`Message`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Add-Error([string]$Message) {
     $errors.Add($Message)
     Write-Host "[失败] $Message" -ForegroundColor Red
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Add-Ok` 对应的单一 PowerShell 职责
+# 输入：`Message`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Add-Ok([string]$Message) {
     Write-Host "[通过] $Message" -ForegroundColor Green
 }
@@ -207,6 +231,10 @@ if ($pythonCommand) {
         & $exe @prefix -m compileall -q (Join-Path $PackageRoot 'app\orchestrator') (Join-Path $PackageRoot 'service')
         if ($LASTEXITCODE -ne 0) { Add-Error 'Python 源码编译检查失败' }
         else { Add-Ok 'Python 源码编译检查通过' }
+        # 注释规范是可执行发布门：逐文件检查文件头、类和函数说明，避免后续任务只写代码不补注释。
+        & $exe @prefix (Join-Path $PackageRoot 'scripts\Test-SourceComments.py') $PackageRoot
+        if ($LASTEXITCODE -ne 0) { Add-Error '第一方源码中文注释审计失败' }
+        else { Add-Ok '第一方源码中文注释审计通过' }
     } finally {
         $env:PYTHONPYCACHEPREFIX = $oldCache
         Remove-Item -LiteralPath $tempCache -Recurse -Force -ErrorAction SilentlyContinue

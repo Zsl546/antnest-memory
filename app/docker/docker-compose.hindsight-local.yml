@@ -1,3 +1,12 @@
+# --- 蚁巢声明式源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：YAML；由对应工具链或运行时读取，不直接执行任意代码。
+# 命名格式：键使用 snake_case；列表缩进统一两空格；外部动作和服务名保留官方标识。
+# 文件目的：声明 `docker-compose.hindsight-local.yml` 中的服务拓扑、端口、数据卷和运行依赖
+# 主要实现逻辑：声明服务、端口、卷、网络和健康检查，由 Docker Compose 计算依赖并启动。
+# 方案优势：YAML 的结构化层级适合跨平台工具读取；相比命令行脚本，配置可审查、可复现且变更差异清晰。
+# 输入与副作用：工具读取本文件后按声明创建、校验或发布资源；文件本身不保存业务数据。
+# --------------------
 services:
   hindsight:
     image: neuro-hindsight-local:latest
@@ -5,8 +14,8 @@ services:
       HINDSIGHT_API_LLM_PROVIDER: "none"
       HINDSIGHT_API_EMBEDDINGS_PROVIDER: "onnx"
     ports:
-      - "8888:8888"
-      - "9999:9999"
+      # 仅暴露记忆 API，并限制在本机回环地址；UI 端口不映射到宿主机。
+      - "127.0.0.1:8888:8888"
     volumes:
       - hindsight-data:/home/hindsight/.pg0
 volumes:

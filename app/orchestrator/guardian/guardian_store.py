@@ -11,6 +11,16 @@ store.SCHEMA / hardening_store.HARDENING_SCHEMA。另幂等创建共享 op_state
   - 只写 guard_* 三表与 op_state 的 guardian.* 键；绝不写 memories/outbox/
     supersede_log/access_log/obsidian-vault。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：守护存储单一入口（R1 设计 §3.9 / §3.2 / §3.3）。 3 张新表全部 `CREATE TABLE IF NOT EXISTS`，独立 DDL 常量，绝不并入 store.SCHEMA / hardening_store.HARDENING_SCHEMA。另幂等创建共享 op_state （与 hardening 同 schema，IF NOT EXISTS 对既有库为 no-op），使 Guardian 在仅注入一个空 conn 时也能独立写心跳/阈值覆盖。
+# 主要实现逻辑：先加载依赖与符号，定义 22 个顶层函数，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import hashlib
@@ -81,22 +91,58 @@ SEVERITY_RANK = {"info": 0, "warn": 1, "critical": 2}
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `create_tables`。
+# 目的：幂等建齐 3 张守护表 + 共享 op_state；不触碰任何既有业务表。
+# 输入：`conn`（sqlite3.Connection）。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `conn.executescript`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def create_tables(conn: sqlite3.Connection) -> None:
     """幂等建齐 3 张守护表 + 共享 op_state；不触碰任何既有业务表。"""
     conn.executescript(GUARDIAN_SCHEMA + _OP_STATE_DDL)
     conn.commit()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_now`。
+# 目的：封装内部步骤 `_now`，限制实现细节的可见范围
+# 输入：`now_fn`。
+# 输出：返回类型声明为 `float`。
+# 副作用：函数体直接调用 `callable`、`float`、`now_fn`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _now(now_fn) -> float:
     return float(now_fn()) if callable(now_fn) else 0.0
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_dumps`。
+# 目的：封装内部步骤 `_dumps`，限制实现细节的可见范围
+# 输入：`obj`。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `json.dumps`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _dumps(obj) -> str:
     return json.dumps(obj, ensure_ascii=False, default=str, sort_keys=True)
 
 
 # ---------------- guard_call_log ----------------
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `log_call`。
+# 目的：实现 `log_call` 对应的单一职责，供模块内或外部调用
+# 输入：`conn`（sqlite3.Connection）、`rec`（dict）、关键字参数 `now_fn`，默认 `None`。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `rec.get`、`float`、`_now`、`conn.execute`、`str`、`int`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def log_call(conn: sqlite3.Connection, rec: dict, *, now_fn=None) -> int:
     at = float(rec.get("at")) if rec.get("at") is not None else _now(now_fn)
     cur = conn.execute(
@@ -110,10 +156,28 @@ def log_call(conn: sqlite3.Connection, rec: dict, *, now_fn=None) -> int:
     return int(cur.lastrowid)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `count_calls`。
+# 目的：实现 `count_calls` 对应的单一职责，供模块内或外部调用
+# 输入：`conn`（sqlite3.Connection）。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `int`、`conn.execute('SELECT COUNT(*) FROM guard_call_log').fetchone`、`conn.execute`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def count_calls(conn: sqlite3.Connection) -> int:
     return int(conn.execute("SELECT COUNT(*) FROM guard_call_log").fetchone()[0])
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `prune_calls`。
+# 目的：按最旧裁剪到 max_rows 行，返回删除数（容量上限防线）。
+# 输入：`conn`（sqlite3.Connection）、`max_rows`（int）。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `count_calls`、`conn.execute`、`int`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def prune_calls(conn: sqlite3.Connection, max_rows: int) -> int:
     """按最旧裁剪到 max_rows 行，返回删除数（容量上限防线）。"""
     total = count_calls(conn)
@@ -129,6 +193,15 @@ def prune_calls(conn: sqlite3.Connection, max_rows: int) -> int:
 
 # ---------------- guard_incident ----------------
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `find_incident`。
+# 目的：实现 `find_incident` 对应的单一职责，供模块内或外部调用
+# 输入：`conn`（sqlite3.Connection）、`fingerprint`（str）、`states`（tuple[str, ...]），默认 `('open', 'ack')`。
+# 输出：返回类型声明为 `dict | None`。
+# 副作用：函数体直接调用 `','.join`、`conn.execute(f'SELECT id,kind,subtype,severity,tool,fingerprint,title,detail,first_at,last_at,occurrences,state,suppressed_until FROM guard_incident WHERE fingerprint=? AND state IN ({marks}) ORDER BY last_at DESC LIMIT 1', (str(fingerprint),) + tuple(states)).fetchone`、`conn.execute`、`str`、`tuple`、`_incident_dict`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def find_incident(conn: sqlite3.Connection, fingerprint: str,
                   states: tuple[str, ...] = ("open", "ack")) -> dict | None:
     marks = ",".join("?" for _ in states)
@@ -142,6 +215,15 @@ def find_incident(conn: sqlite3.Connection, fingerprint: str,
     return _incident_dict(row)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_incident_dict`。
+# 目的：封装内部步骤 `_incident_dict`，限制实现细节的可见范围
+# 输入：`row`。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+# 实现：返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _incident_dict(row) -> dict:
     return {
         "id": row[0], "kind": row[1], "subtype": row[2], "severity": row[3],
@@ -151,6 +233,15 @@ def _incident_dict(row) -> dict:
     }
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `upsert_incident`。
+# 目的：同 fp 在抑制窗口内只累加 occurrences（并按需提升 severity）；否则新建。 返回 (incident_id, is_new)。
+# 输入：`conn`（sqlite3.Connection）、关键字参数 `kind`（str）、关键字参数 `subtype`（str）、关键字参数 `severity`（str）、关键字参数 `tool`（str）、关键字参数 `fingerprint`（str）、关键字参数 `title`（str）、关键字参数 `detail`（dict | None），默认 `None`、关键字参数 `at`（float），默认 `0.0`、关键字参数 `suppress_window_s`（float），默认 `300.0`。
+# 输出：返回类型声明为 `tuple[int, bool]`。
+# 副作用：函数体直接调用 `find_incident`、`float`、`SEVERITY_RANK.get`、`conn.execute`、`_dumps`、`int`、`conn.commit`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def upsert_incident(conn: sqlite3.Connection, *, kind: str, subtype: str,
                     severity: str, tool: str, fingerprint: str, title: str,
                     detail: dict | None = None, at: float = 0.0,
@@ -181,6 +272,15 @@ def upsert_incident(conn: sqlite3.Connection, *, kind: str, subtype: str,
     return int(cur.lastrowid), True
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `set_incident_severity`。
+# 目的：升级 incident severity（同 fp 窗口内 >=5 次 -> critical，§3.2）。
+# 输入：`conn`（sqlite3.Connection）、`incident_id`（int）、`severity`（str）。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `conn.execute`、`str`、`int`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def set_incident_severity(conn: sqlite3.Connection, incident_id: int, severity: str) -> None:
     """升级 incident severity（同 fp 窗口内 >=5 次 -> critical，§3.2）。"""
     conn.execute("UPDATE guard_incident SET severity=? WHERE id=?",
@@ -188,6 +288,15 @@ def set_incident_severity(conn: sqlite3.Connection, incident_id: int, severity: 
     conn.commit()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `count_incidents`。
+# 目的：实现 `count_incidents` 对应的单一职责，供模块内或外部调用
+# 输入：`conn`（sqlite3.Connection）、`state`（str | None），默认 `None`。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `int`、`conn.execute('SELECT COUNT(*) FROM guard_incident').fetchone`、`conn.execute`、`conn.execute('SELECT COUNT(*) FROM guard_incident WHERE state=?', (str(state),)).fetchone`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def count_incidents(conn: sqlite3.Connection, state: str | None = None) -> int:
     if state is None:
         return int(conn.execute("SELECT COUNT(*) FROM guard_incident").fetchone()[0])
@@ -195,6 +304,15 @@ def count_incidents(conn: sqlite3.Connection, state: str | None = None) -> int:
         "SELECT COUNT(*) FROM guard_incident WHERE state=?", (str(state),)).fetchone()[0])
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `prune_incidents`。
+# 目的：容量上限：先删最旧 resolved/suppressed，再删最旧 ack，绝不静默丢 open。
+# 输入：`conn`（sqlite3.Connection）、`max_rows`（int）。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `count_incidents`、`int`、`','.join`、`conn.execute(f'SELECT id FROM guard_incident WHERE state IN ({marks}) ORDER BY last_at ASC, id ASC LIMIT ?', tuple(state_group) + (int(need),)).fetchall`、`conn.execute`、`tuple`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def prune_incidents(conn: sqlite3.Connection, max_rows: int) -> int:
     """容量上限：先删最旧 resolved/suppressed，再删最旧 ack，绝不静默丢 open。"""
     total = count_incidents(conn)
@@ -220,6 +338,15 @@ def prune_incidents(conn: sqlite3.Connection, max_rows: int) -> int:
     return deleted
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `list_incidents`。
+# 目的：实现 `list_incidents` 对应的单一职责，供模块内或外部调用
+# 输入：`conn`（sqlite3.Connection）、关键字参数 `kind`（str），默认 `'all'`、关键字参数 `state`（str），默认 `'open'`、关键字参数 `severity_min`（str），默认 `'info'`、关键字参数 `limit`（int），默认 `20`、关键字参数 `since`（float | None），默认 `None`。
+# 输出：返回类型声明为 `list[dict]`。
+# 副作用：函数体直接调用 `where.append`、`params.append`、`str`、`SEVERITY_RANK.get`、`','.join`、`range`、`len`、`params.extend` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后条件分支，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def list_incidents(conn: sqlite3.Connection, *, kind: str = "all",
                    state: str = "open", severity_min: str = "info",
                    limit: int = 20, since: float | None = None) -> list[dict]:
@@ -248,6 +375,15 @@ def list_incidents(conn: sqlite3.Connection, *, kind: str = "all",
     return [_incident_dict(r) for r in rows]
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `set_incident_state`。
+# 目的：设置目标状态或配置值
+# 输入：`conn`（sqlite3.Connection）、`incident_id`（int）、`state`（str）、关键字参数 `now_fn`，默认 `None`。
+# 输出：返回类型声明为 `bool`。
+# 副作用：函数体直接调用 `conn.execute`、`str`、`_now`、`int`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def set_incident_state(conn: sqlite3.Connection, incident_id: int, state: str,
                        *, now_fn=None) -> bool:
     cur = conn.execute(
@@ -259,6 +395,15 @@ def set_incident_state(conn: sqlite3.Connection, incident_id: int, state: str,
 
 # ---------------- guard_action_log ----------------
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `log_action`。
+# 目的：实现 `log_action` 对应的单一职责，供模块内或外部调用
+# 输入：`conn`（sqlite3.Connection）、关键字参数 `action`（str）、关键字参数 `target`（str），默认 `''`、关键字参数 `reason`（str），默认 `''`、关键字参数 `params`（dict | None），默认 `None`、关键字参数 `result`（dict | None），默认 `None`、关键字参数 `confirm`（bool），默认 `False`、关键字参数 `now_fn`，默认 `None`。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `conn.execute`、`str`、`_dumps`、`int`、`bool`、`_now`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def log_action(conn: sqlite3.Connection, *, action: str, target: str = "",
                reason: str = "", params: dict | None = None,
                result: dict | None = None, confirm: bool = False,
@@ -274,11 +419,29 @@ def log_action(conn: sqlite3.Connection, *, action: str, target: str = "",
 
 # ---------------- op_state（心跳 / 阈值覆盖，复用 hardening 表）----------------
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `op_get`。
+# 目的：实现 `op_get` 对应的单一职责，供模块内或外部调用
+# 输入：`conn`（sqlite3.Connection）、`key`（str）、`default`（str | None），默认 `None`。
+# 输出：返回类型声明为 `str | None`。
+# 副作用：函数体直接调用 `conn.execute('SELECT value FROM op_state WHERE key=?', (str(key),)).fetchone`、`conn.execute`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def op_get(conn: sqlite3.Connection, key: str, default: str | None = None) -> str | None:
     row = conn.execute("SELECT value FROM op_state WHERE key=?", (str(key),)).fetchone()
     return row[0] if row else default
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `op_set`。
+# 目的：实现 `op_set` 对应的单一职责，供模块内或外部调用
+# 输入：`conn`（sqlite3.Connection）、`key`（str）、`value`（Any）、关键字参数 `now_fn`，默认 `None`。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `conn.execute`、`str`、`_now`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def op_set(conn: sqlite3.Connection, key: str, value: Any, *, now_fn=None) -> None:
     conn.execute(
         "INSERT INTO op_state(key,value,updated_at) VALUES (?,?,?) "
@@ -287,6 +450,15 @@ def op_set(conn: sqlite3.Connection, key: str, value: Any, *, now_fn=None) -> No
     conn.commit()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `get_heartbeat`。
+# 目的：获取并返回指定对象、配置或派生值
+# 输入：`conn`（sqlite3.Connection）。
+# 输出：返回类型声明为 `float | None`。
+# 副作用：函数体直接调用 `op_get`、`float`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def get_heartbeat(conn: sqlite3.Connection) -> float | None:
     raw = op_get(conn, "guardian.heartbeat.last")
     if raw is None:
@@ -297,6 +469,15 @@ def get_heartbeat(conn: sqlite3.Connection) -> float | None:
         return None
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `set_heartbeat`。
+# 目的：设置目标状态或配置值
+# 输入：`conn`（sqlite3.Connection）、关键字参数 `now_fn`，默认 `None`。
+# 输出：返回类型声明为 `float`。
+# 副作用：函数体直接调用 `_now`、`op_set`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def set_heartbeat(conn: sqlite3.Connection, *, now_fn=None) -> float:
     at = _now(now_fn)
     op_set(conn, "guardian.heartbeat.last", at, now_fn=now_fn)
@@ -306,6 +487,15 @@ def set_heartbeat(conn: sqlite3.Connection, *, now_fn=None) -> float:
 
 # ---------------- 零污染辅助（测试用，镜像 hardening_store）----------------
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `product_dirs_snapshot`。
+# 目的：拍下生产目录哈希快照（默认 data/ 与 ~/.neuro-brain）。
+# 输入：`paths`（tuple[str, ...] | None），默认 `None`。
+# 输出：返回类型声明为 `dict[str, str | None]`。
+# 副作用：函数体直接调用 `os.path.join`、`os.path.expanduser`、`_dir_hash`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def product_dirs_snapshot(paths: tuple[str, ...] | None = None) -> dict[str, str | None]:
     """拍下生产目录哈希快照（默认 data/ 与 ~/.neuro-brain）。"""
     if paths is None:
@@ -317,6 +507,15 @@ def product_dirs_snapshot(paths: tuple[str, ...] | None = None) -> dict[str, str
 prod_dirs_snapshot = product_dirs_snapshot
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_dir_hash`。
+# 目的：封装内部步骤 `_dir_hash`，限制实现细节的可见范围
+# 输入：`path`（str）。
+# 输出：返回类型声明为 `str | None`。
+# 副作用：函数体直接调用 `os.path.isdir`、`hashlib.sha256`、`os.walk`、`dirs.sort`、`sorted`、`os.path.join`、`os.path.relpath`、`digest.update` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：条件分支，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _dir_hash(path: str) -> str | None:
     if not os.path.isdir(path):
         return None
@@ -336,6 +535,15 @@ def _dir_hash(path: str) -> str | None:
     return digest.hexdigest()
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `assert_no_prod_pollution`。
+# 目的：校验不变量；条件不满足时抛出异常阻止错误状态继续传播
+# 输入：`before`（dict[str, str | None]）、关键字参数 `paths`（tuple[str, ...] | None），默认 `None`。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `product_dirs_snapshot`、`before.items`、`after.get`、`AssertionError`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后循环处理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def assert_no_prod_pollution(before: dict[str, str | None],
                              *, paths: tuple[str, ...] | None = None) -> None:
     after = product_dirs_snapshot(paths)

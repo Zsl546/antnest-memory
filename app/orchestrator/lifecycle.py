@@ -9,6 +9,16 @@
 
 不改 brain.store.router 任何现有函数；新表由 store_kb.create_tables 幂等创建。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：TTL 生命周期审核状态机（纯加法，2026-11-22 两级时间分层）。 ① 90 天级：扫 active 且 last_access≥90d → 【自动压缩】摘要入项目库 + tombstone(compress) + status='compressed' + state='pending_review'（人抽检，可驳回恢复 active）。 时间触发，不需要 judge 前置判定。 ② 120 天级：扫 active+compressed 且 last_access≥
+# 主要实现逻辑：先加载依赖与符号，定义 1 个类，定义 9 个顶层函数，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import json
@@ -23,6 +33,15 @@ from . import store_kb, library_bridge
 _DAY = 86400.0
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `ExtensionConfig`。
+# 目的：定义 `ExtensionConfig` 的数据结构、服务边界或对象行为
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 @dataclass
 class ExtensionConfig:
     compress_after_days: float = 90.0
@@ -39,6 +58,15 @@ class ExtensionConfig:
     delete_erase_text: bool = False
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `load_config`。
+# 目的：读 config/lifecycle.yaml 覆盖默认值；异常回退默认（不影响现有行为）。
+# 输入：无显式参数。
+# 输出：返回类型声明为 `ExtensionConfig`。
+# 副作用：函数体直接调用 `ExtensionConfig`、`os.path.join`、`os.path.dirname`、`os.path.abspath`、`open`、`yaml.safe_load`、`setattr`、`type(getattr(cfg, k))` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def load_config() -> ExtensionConfig:
     """读 config/lifecycle.yaml 覆盖默认值；异常回退默认（不影响现有行为）。"""
     cfg = ExtensionConfig()
@@ -62,6 +90,15 @@ def load_config() -> ExtensionConfig:
     return cfg
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_default_conn`。
+# 目的：封装内部步骤 `_default_conn`，限制实现细节的可见范围
+# 输入：无显式参数。
+# 输出：返回类型声明为 `sqlite3.Connection`。
+# 副作用：函数体直接调用 `os.getenv`、`os.path.expanduser`、`os.path.dirname`、`os.makedirs`、`sqlite3.connect`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _default_conn() -> sqlite3.Connection:
     db = os.getenv("NEURO_DB_PATH", os.path.expanduser("~/.neuro-brain/memory.db"))
     parent = os.path.dirname(db)
@@ -72,6 +109,15 @@ def _default_conn() -> sqlite3.Connection:
     return conn
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_default_project_node`。
+# 目的：项目隔离键：从 projects.yaml 取首个项目 folder_node_id；'待建'回退 slug。
+# 输入：无显式参数。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `os.path.join`、`os.path.dirname`、`os.path.abspath`、`open`、`yaml.safe_load`、`d.get`、`str`、`p.get`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _default_project_node() -> str:
     """项目隔离键：从 projects.yaml 取首个项目 folder_node_id；'待建'回退 slug。"""
     try:
@@ -90,6 +136,15 @@ def _default_project_node() -> str:
     return "default-project"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_summary_for_mem`。
+# 目的：压缩摘要：优先注入的 summary_fn（如快速 LLM）；否则确定性截断，不引入语义硬编码。
+# 输入：`mem`（dict）、`summary_fn`，默认 `None`。
+# 输出：返回类型声明为 `str`。
+# 副作用：函数体直接调用 `callable`、`str(summary_fn(mem) or '').strip`、`str`、`summary_fn`、`str(mem.get('content') or '').strip`、`mem.get`、`content.replace`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后条件分支，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _summary_for_mem(mem: dict, summary_fn=None) -> str:
     """压缩摘要：优先注入的 summary_fn（如快速 LLM）；否则确定性截断，不引入语义硬编码。"""
     if callable(summary_fn):
@@ -104,6 +159,15 @@ def _summary_for_mem(mem: dict, summary_fn=None) -> str:
     return f"[自动压缩摘要] 类型={mem.get('mem_type', 'fact')} 原文节选：{head}"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_upload_summary`。
+# 目的：摘要入项目库 distilled/（走桥接抽象，本地 backend 无需凭证）。
+# 输入：`summary`（str）、关键字参数 `project_node_id`（str）、关键字参数 `bridge`，默认 `None`。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `library_bridge.get_backend`、`tempfile.mkstemp`、`os.fdopen`、`f.write`、`b.upload`、`os.path.exists`、`os.unlink`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _upload_summary(summary: str, *, project_node_id: str, bridge=None) -> dict:
     """摘要入项目库 distilled/（走桥接抽象，本地 backend 无需凭证）。"""
     b = bridge or library_bridge.get_backend()
@@ -122,6 +186,15 @@ def _upload_summary(summary: str, *, project_node_id: str, bridge=None) -> dict:
                 pass
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_stale_provenance_for_mem`。
+# 目的：删除处置的库侧淘汰：按可靠键定位该记忆的 provenance 并标 stale。 关联优先级（确定性键，不做任何内容语义判断）： 1) mem.meta 显式记录的 provenance_entry_ids / entry_ids（写入端约定）； 2) 内容指纹 mem.exact_hash == provenance.content_sha256（同一内
+# 输入：`conn`、关键字参数 `mem`（dict）、关键字参数 `reviewer`（str）。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `json.loads`、`mem.get`、`meta.get`、`isinstance`、`store_kb.list_provenance`、`p.get`、`set`、`conn.execute("SELECT meta, exact_hash FROM memories WHERE id<>? AND status<>'deleted'", (mem.get('id'),)).fetchall` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级，然后条件分支，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _stale_provenance_for_mem(conn, *, mem: dict, reviewer: str) -> int:
     """删除处置的库侧淘汰：按可靠键定位该记忆的 provenance 并标 stale。
 
@@ -176,6 +249,15 @@ def _stale_provenance_for_mem(conn, *, mem: dict, reviewer: str) -> int:
     return marked
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `dispose`。
+# 目的：COMPRESS：摘要入项目库 + status='compressed' + pending_review + tombstone。 DELETE：人审通过后 status='deleted' + tombstone + 默认仅标记可恢复。 两个动作均写审计；DELETE 由 confirm_review 调用（强制人终审）。
+# 输入：`mem_id`（int）、`action`（str）、关键字参数 `reviewer`（str）、关键字参数 `summary`（str | None），默认 `None`、关键字参数 `conn`，默认 `None`、关键字参数 `bridge`，默认 `None`、关键字参数 `project_node_id`（str | None），默认 `None`、关键字参数 `config`（ExtensionConfig | None），默认 `None`、关键字参数 `reason`（str），默认 `''`。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `_default_conn`、`load_config`、`store_kb.create_tables`、`(action or '').lower`、`store_kb.get_memory`、`_summary_for_mem`、`_upload_summary`、`_default_project_node` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def dispose(mem_id: int, action: str, *, reviewer: str,
             summary: str | None = None, conn=None, bridge=None,
             project_node_id: str | None = None, config: ExtensionConfig | None = None,
@@ -228,6 +310,15 @@ def dispose(mem_id: int, action: str, *, reviewer: str,
     return {"ok": False, "error": f"未知动作 {action}"}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `review_once`。
+# 目的：单步 TTL 审核：90 天自动压缩（time-trigger，不调用 judge）； 120 天进 delete_candidate（人终审）。judge 参数保留为兼容扩展点，主流程不使用。
+# 输入：`brain`、关键字参数 `judge`，默认 `None`、关键字参数 `now`（float | None），默认 `None`、关键字参数 `conn`，默认 `None`、关键字参数 `summary_fn`，默认 `None`、关键字参数 `config`（ExtensionConfig | None），默认 `None`、关键字参数 `bridge`，默认 `None`。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `load_config`、`time.time`、`_default_conn`、`store_kb.create_tables`、`conn.execute("SELECT * FROM memories WHERE status='active' AND last_access<=? ORDER BY id", (compress_cutoff,)).fetchall`、`conn.execute`、`dict`、`dispose` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def review_once(brain, *, judge=None, now: float | None = None,
                 conn=None, summary_fn=None, config: ExtensionConfig | None = None,
                 bridge=None) -> dict:
@@ -271,6 +362,15 @@ def review_once(brain, *, judge=None, now: float | None = None,
     return out
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `confirm_review`。
+# 目的：人抽检/人终审入口。 - pending_review 通过 → 定稿（state=keep，仍 compressed）；驳回 → 恢复 active + 摘要标 stale。 - delete_candidate 通过 → dispose(DELETE)；驳回 → 刷新时钟（last_access=now）+ state=keep。 - max_redis
+# 输入：`mem_id`（int）、关键字参数 `approve`（bool）、关键字参数 `reviewer`（str）、关键字参数 `conn`，默认 `None`、关键字参数 `config`（ExtensionConfig | None），默认 `None`、关键字参数 `bridge`，默认 `None`。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `_default_conn`、`load_config`、`store_kb.create_tables`、`store_kb.latest_lifecycle_review`、`store_kb.list_lifecycle_reviews`、`len`、`latest.get`、`store_kb.upsert_lifecycle_review` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def confirm_review(mem_id: int, *, approve: bool, reviewer: str,
                    conn=None, config: ExtensionConfig | None = None,
                    bridge=None) -> dict:

@@ -1,24 +1,11 @@
-﻿#Requires -Version 5.1
-# ============================================================
-# neuro-brain Windows 原生满血部署 · 步骤 1/3：环境准备（零 Docker / 零虚拟化）
-#
-# 做什么：
-#   1) 建 4 个独立 venv：.venvs\hindsight / lore / mos / orchestrator
-#      （独立 venv 是为避开 lore 与 lore-kb 包名冲突、mos 依赖污染编排层）
-#   2) 各 venv 按 docker/Dockerfile.* 锁定的版本装依赖
-#   3) 预置离线模型 Xenova/all-MiniLM-L6-v2 量化 ONNX（hindsight 与 lore 共用）
-#   4) 打印 Neo4j / Qdrant 的 Windows 原生安装指引（这两个需手动装，脚本不代装）
-#
-# 用法（在 PowerShell 5.1 里运行）：
-#   powershell -ExecutionPolicy ByPass -File .\deploy\windows-native\setup_native.ps1
-#   powershell -ExecutionPolicy ByPass -File .\deploy\windows-native\setup_native.ps1 -SkipModelDownload
-#   powershell -ExecutionPolicy ByPass -File .\deploy\windows-native\setup_native.ps1 -ProjectRoot 'C:\neuro-brain'
-#
-# 铁律：本脚本只写 .venvs\ 与 models\ 目录，绝不改 orchestrator/ docker/ demo/ data/ obsidian-vault/。
-# 失败不静默：每步打印 [通过]/[失败]/[跳过]，任一失败末尾退出码 1。
-# 临时文件写入 $env:TEMP，结束（含异常）时 finally 清理。
-# 如实标注：脚本在 Linux 沙箱生成，未在 Windows 实机运行；首次实机输出为准。
-# ============================================================
+﻿# --- 蚁巢 PowerShell 源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 命名格式：函数使用 Verb-Noun；参数和局部变量使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 主要实现逻辑：按 PowerShell 管道和 AST/文件 API 顺序执行；函数前的说明解释局部输入、输出与副作用。
+# 方案优势：参数化 PowerShell 脚本可直接调用系统 API，同时保留类型校验和结构化错误处理；
+# 相比外部拼装命令字符串，显式参数和原生命令更容易审计、排错和跨 PowerShell 版本验证。
 param(
     [string]$ProjectRoot = (Join-Path $PSScriptRoot '..\..'),
     [switch]$SkipModelDownload
@@ -31,6 +18,14 @@ $script:PassCount = 0
 $script:FailCount = 0
 $script:SkipCount = 0
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Report` 对应的单一 PowerShell 职责
+# 输入：`Status`（String）、`Name`（String）、`Detail`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Report {
     param(
         [ValidateSet('PASS', 'FAIL', 'SKIP')][string]$Status,
@@ -47,7 +42,23 @@ function Report {
         'SKIP' { $script:SkipCount++ }
     }
 }
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Info` 对应的单一 PowerShell 职责
+# 输入：`m`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Info { param([string]$m) Write-Host ("       " + $m) -ForegroundColor DarkGray }
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Head` 对应的单一 PowerShell 职责
+# 输入：`m`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Write-Host`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：按函数体顺序执行命令和赋值。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Head { param([string]$m) Write-Host ("`n=== " + $m + " ===") -ForegroundColor Cyan }
 
 # ---------- 解析项目根 ----------
@@ -89,11 +100,27 @@ if (-not $PythonBase) {
 Report PASS 'Python 探测' ("基础解释器：" + ($PythonBase -join ' '))
 
 # ---------- 工具函数 ----------
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：读取并返回状态、配置或对象（函数 `Get-VenvPython`）
+# 输入：`Name`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Join-Path`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含返回结果。
+# 优势：把目标选择和副作用集中在一个函数中，便于校验参数、复用调用并统一错误处理；相比散落命令更容易审计影响范围。
 function Get-VenvPython {
     param([string]$Name)
     return (Join-Path $VenvRoot "$Name\Scripts\python.exe")
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：实现 `Ensure-Venv` 对应的单一 PowerShell 职责
+# 输入：`Name`（String）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Join-Path`、`Get-VenvPython`、`Test-Path`、`Info`、`New-Item`、`Out-Null`、`Report`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、异常捕获与回退、返回结果。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Ensure-Venv {
     param([string]$Name)
     $dir = Join-Path $VenvRoot $Name
@@ -121,6 +148,14 @@ function Ensure-Venv {
     }
 }
 
+# PowerShell 定义说明：
+# 注释版本：2026-11-29-v2
+# 目的：执行可复用的内部或外部流程（函数 `Invoke-Pip`）
+# 输入：`Name`（String）、`Label`（String）、`Packages`（String[]）、`NoDeps`（SwitchParameter）。
+# 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
+# 副作用：函数体调用 `Get-VenvPython`、`Test-Path`、`Report`、`ForEach-Object`、`Info`、`Out-String`；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 实现：依次包含条件判断、循环处理、返回结果。
+# 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Invoke-Pip {
     param(
         [string]$Name,

@@ -3,6 +3,16 @@
 确定性边界（白名单/robots/限速/重试）用规则；内容是否入库的语义判断交 judge。
 所有网络 I/O 可注入 opener/fetcher，便于离线自检且不影响生产路径。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：网络采集：白名单 / robots / 指数退避抓取（纯加法，urllib 标准库）。 确定性边界（白名单/robots/限速/重试）用规则；内容是否入库的语义判断交 judge。 所有网络 I/O 可注入 opener/fetcher，便于离线自检且不影响生产路径。
+# 主要实现逻辑：先加载依赖与符号，定义 1 个类，定义 6 个顶层函数，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import os
@@ -14,6 +24,15 @@ from urllib.parse import urlparse
 DEFAULT_UA = "neuro-brain-collector/1.0"
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：类 `FetchResult`。
+# 目的：定义 `FetchResult` 的数据结构、服务边界或对象行为
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 @dataclass
 class FetchResult:
     url: str
@@ -25,6 +44,15 @@ class FetchResult:
     error: str | None
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_load_whitelist`。
+# 目的：封装内部步骤 `_load_whitelist`，限制实现细节的可见范围
+# 输入：无显式参数。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `os.path.join`、`os.path.dirname`、`os.path.abspath`、`open`、`yaml.safe_load`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _load_whitelist() -> dict:
     try:
         import yaml
@@ -36,6 +64,15 @@ def _load_whitelist() -> dict:
         return {}
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `check_allowlist`。
+# 目的：白名单精确 host + 受控 path_prefix；denied_path_patterns 优先级更高（纵深禁止）。
+# 输入：`url`（str）、`whitelist`（dict）。
+# 输出：返回类型声明为 `bool`。
+# 副作用：函数体直接调用 `urlparse`、`(p.hostname or '').lower`、`whitelist.get`、`str`、`str(rule.get('host', '')).lower`、`rule.get`、`path.startswith`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def check_allowlist(url: str, whitelist: dict) -> bool:
     """白名单精确 host + 受控 path_prefix；denied_path_patterns 优先级更高（纵深禁止）。"""
     try:
@@ -55,6 +92,15 @@ def check_allowlist(url: str, whitelist: dict) -> bool:
         return False
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_robots_allows`。
+# 目的：解析 robots.txt：仅应用 User-agent=本采集器 或 * 的 Disallow 组。
+# 输入：`robots_txt`（str）、`path`（str）、`user_agent`（str），默认 `DEFAULT_UA`。
+# 输出：返回类型声明为 `bool`。
+# 副作用：函数体直接调用 `user_agent.lower`、`(robots_txt or '').splitlines`、`raw.split('#', 1)[0].strip`、`raw.split`、`x.strip`、`line.split`、`key.lower`、`applicable_agents.append` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _robots_allows(robots_txt: str, path: str, user_agent: str = DEFAULT_UA) -> bool:
     """解析 robots.txt：仅应用 User-agent=本采集器 或 * 的 Disallow 组。"""
     applicable_agents: list[str] = []
@@ -79,6 +125,15 @@ def _robots_allows(robots_txt: str, path: str, user_agent: str = DEFAULT_UA) -> 
     return True
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `check_robots`。
+# 目的：抓取并解析 robots.txt；抓不到按惯例放行（技术层约束，非法律授权）。
+# 输入：`url`（str）、`timeout`（float），默认 `8.0`、关键字参数 `opener`，默认 `None`、关键字参数 `respect`（bool | None），默认 `None`。
+# 输出：返回类型声明为 `bool`。
+# 副作用：函数体直接调用 `urlparse`、`op`、`urllib.request.Request`、`resp.read`、`getattr`、`callable`、`close`、`_robots_allows` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def check_robots(url: str, timeout: float = 8.0, *, opener=None,
                  respect: bool | None = None) -> bool:
     """抓取并解析 robots.txt；抓不到按惯例放行（技术层约束，非法律授权）。"""
@@ -101,6 +156,15 @@ def check_robots(url: str, timeout: float = 8.0, *, opener=None,
         return True  # 无法获取 robots.txt → 不阻断（降级链）
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `fetch`。
+# 目的：urllib 抓取；指数退避 backoff_base×2^i（默认 5s/10s/20s）。 注入 opener/sleep_fn 可在离线环境真实测试重试与退避，不依赖外网。
+# 输入：`url`（str）、关键字参数 `timeout`（float），默认 `8.0`、关键字参数 `max_retries`（int），默认 `3`、关键字参数 `opener`，默认 `None`、关键字参数 `backoff_base`（float），默认 `5.0`、关键字参数 `sleep_fn`，默认 `None`、关键字参数 `user_agent`（str | None），默认 `None`。
+# 输出：返回类型声明为 `FetchResult`。
+# 副作用：函数体直接调用 `_load_whitelist().get`、`_load_whitelist`、`urllib.request.Request`、`range`、`max`、`op`、`resp.read`、`isinstance` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def fetch(url: str, *, timeout: float = 8.0, max_retries: int = 3,
           opener=None, backoff_base: float = 5.0,
           sleep_fn=None, user_agent: str | None = None) -> FetchResult:
@@ -144,6 +208,15 @@ def fetch(url: str, *, timeout: float = 8.0, max_retries: int = 3,
     return FetchResult(url, 0, "", None, None, time.time(), last_err)
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `run_once`。
+# 目的：采集流水线入口（单步）：白名单校验 → 抓取；清洗/暂存/判定由上层串联。
+# 输入：`seeds`（list[str]）、关键字参数 `whitelist`（dict | None），默认 `None`、关键字参数 `fetcher`，默认 `None`、关键字参数 `timeout`（float），默认 `8.0`。
+# 输出：返回类型声明为 `list[dict]`。
+# 副作用：函数体直接调用 `_load_whitelist`、`check_allowlist`、`out.append`、`ft`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def run_once(seeds: list[str], *, whitelist: dict | None = None,
              fetcher=None, timeout: float = 8.0) -> list[dict]:
     """采集流水线入口（单步）：白名单校验 → 抓取；清洗/暂存/判定由上层串联。"""

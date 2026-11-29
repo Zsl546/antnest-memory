@@ -8,6 +8,16 @@
 
 纪律：本脚本为新建独立复验脚本，不修改任何既有验证脚本的断言；只报问题，不改实现。
 """
+# --- 蚁巢源码说明 ---
+# 注释版本：2026-11-29-v2
+# 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
+# 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
+# 文件目的：R1 返工独立对抗复验（测试工程师独立设计，不复用编码者自检断言）。 覆盖： A. GAP-REDISTILL —— 迭代预算 / 熔断 / 诚实降级 / 兼容字段 / 配置驱动 / 收敛落库 B. NAMING-1 —— cleaner.sanitize_for_judge 存在性 / 等价性 / 无循环 import C. 零污染 —— 全部使用 tempfile 临时目录 + 固定时钟（生产哈希由外部 diff 核验） 纪律：本脚本为新建独立复验脚本，不修改任何既有验证
+# 主要实现逻辑：先加载依赖与符号，定义 6 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
+# 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
+# 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
+# 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
+# --------------------
 from __future__ import annotations
 
 import subprocess
@@ -36,11 +46,29 @@ WORKSPACE = Path(tempfile.mkdtemp(prefix="r1-fix-adversarial-"))
 RESULT: list[tuple[str, bool, str]] = []
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `check`。
+# 目的：检查给定对象或状态是否满足约束
+# 输入：`name`（str）、`ok`（bool）、`evidence`（str），默认 `''`。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `RESULT.append`、`bool`、`print`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def check(name: str, ok: bool, evidence: str = "") -> None:
     RESULT.append((name, bool(ok), evidence))
     print(f"{'PASS' if ok else 'FAIL'} | {name}" + (f" | {evidence}" if evidence else ""))
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `make_cx`。
+# 目的：每个场景独立 Cortex + 独立临时 KB/ENV 根，避免 _need_human 跨场景串味。
+# 输入：`tag`（str）、`judge`、关键字参数 `max_redistill`（int），默认 `2`、关键字参数 `submissions`（tuple[str, str] | None），默认 `None`。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `root.mkdir`、`ProjectBrainRegistry`、`ProjectSpec`、`str`、`ProjectBrainPolicy`、`ProjectAwareCortex`、`HubConfig`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def make_cx(tag: str, judge, *, max_redistill: int = 2,
             submissions: tuple[str, str] | None = None):
     """每个场景独立 Cortex + 独立临时 KB/ENV 根，避免 _need_human 跨场景串味。"""
@@ -63,6 +91,15 @@ def make_cx(tag: str, judge, *, max_redistill: int = 2,
     return cx, reg, subs
 
 
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `run_always_redistill`。
+# 目的：执行一段可复用的主流程并返回处理结果
+# 输入：`tag`（str）、`max_redistill`（int）。
+# 输出：无显式返回注解；具体结果由 `return` 语句决定。
+# 副作用：函数体直接调用 `make_cx`、`cx.cycle_b_with_projects`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def run_always_redistill(tag: str, max_redistill: int):
     default_sub = (SLUG, "待重提炼内容/line one \n  line two")
     cx, reg, subs = make_cx(tag, lambda c, m: "REDISTILL",
@@ -73,6 +110,15 @@ def run_always_redistill(tag: str, max_redistill: int):
 # =====================================================================
 # A 组 · GAP-REDISTILL 修复复验
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `group_a`。
+# 目的：实现 `group_a` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `run_always_redistill`、`check`、`res.get`、`len`、`all`、`t.get`、`bool`、`str` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后循环处理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def group_a() -> None:
     # ---- A1 恒 REDISTILL：新增字段必须真实出现且语义正确 ----
     res, cx, reg = run_always_redistill("a_always_redistill", 2)
@@ -148,6 +194,15 @@ def group_a() -> None:
     # ---- A5 先 REDISTILL 后 PASS：预算内收敛落库，不误熔断 ----
     state = {"n": 0}
 
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `rd_then_pass`。
+    # 目的：实现 `rd_then_pass` 对应的单一职责，供模块内或外部调用
+    # 输入：`content`、`mem_type`。
+    # 输出：无显式返回注解；具体结果由 `return` 语句决定。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def rd_then_pass(content, mem_type):
         state["n"] += 1
         return "REDISTILL" if state["n"] == 1 else "PASS"
@@ -200,6 +255,15 @@ def group_a() -> None:
 # =====================================================================
 # B 组 · NAMING-1 修复复验
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `group_b`。
+# 目的：实现 `group_b` 对应的单一职责，供模块内或外部调用
+# 输入：无显式参数。
+# 输出：返回类型声明为 `None`。
+# 副作用：函数体直接调用 `check`、`hasattr`、`cleaner_mod.sanitize_for_judge`、`judge_mod.wrap_untrusted`、`CleanResult(title='', text=s).sanitized`、`CleanResult`、`eq_detail.append`、`isinstance` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def group_b() -> None:
     import orchestrator.cleaner as cleaner_mod
     import orchestrator.judge as judge_mod
@@ -258,6 +322,15 @@ def group_b() -> None:
 
 
 # =====================================================================
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `main`。
+# 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
+# 输入：无显式参数。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `print`、`group_a`、`group_b`、`sum`、`len`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def main() -> int:
     print(f"WORKSPACE(temp)={WORKSPACE}")
     print("=" * 72)
