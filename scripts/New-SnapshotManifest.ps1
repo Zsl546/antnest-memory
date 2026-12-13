@@ -79,8 +79,19 @@ $files = Get-ChildItem -LiteralPath $PackageRoot -Recurse -File | Where-Object {
     -not $excluded
 }
 
-$entries = foreach ($file in ($files | Sort-Object FullName)) {
+# 快照清单必须与发布 ZIP 使用同一套文化无关路径顺序；否则文件内容相同，
+# 也可能因中文系统与英文 Runner 的排序差异生成不同清单字节。
+$fileMap = @{}
+foreach ($file in $files) {
     $relative = $file.FullName.Substring($PackageRoot.Length + 1).Replace('\', '/')
+    if ($fileMap.ContainsKey($relative)) { throw "快照路径重复：$relative" }
+    $fileMap[$relative] = $file
+}
+[string[]]$orderedPaths = @($fileMap.Keys)
+[Array]::Sort($orderedPaths, [StringComparer]::Ordinal)
+
+$entries = foreach ($relative in $orderedPaths) {
+    $file = $fileMap[$relative]
     $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
     [pscustomobject]@{
         Path = $relative

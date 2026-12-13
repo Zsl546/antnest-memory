@@ -71,9 +71,19 @@ try {
             -not $candidateRelativeForPath.StartsWith(
                 $outputRelative + '/', [StringComparison]::OrdinalIgnoreCase))) -and
         $_.Extension -notin @('.pyc','.db','.db-wal','.db-shm','.log','.pid')
-    } | Sort-Object { $_.FullName.Substring($PackageRoot.Length + 1).Replace('\', '/') })
+    })
+    # 发布顺序必须使用文化无关的 Ordinal 比较。默认 Sort-Object 在中文系统与
+    # 英文 Runner 上可能得到不同顺序，导致文件集合相同但 ZIP 字节不同。
+    $fileMap = @{}
     foreach ($file in $files) {
         $relative = $file.FullName.Substring($PackageRoot.Length + 1).Replace('\', '/')
+        if ($fileMap.ContainsKey($relative)) { throw "发布路径重复：$relative" }
+        $fileMap[$relative] = $file
+    }
+    [string[]]$orderedPaths = @($fileMap.Keys)
+    [Array]::Sort($orderedPaths, [StringComparer]::Ordinal)
+    foreach ($relative in $orderedPaths) {
+        $file = $fileMap[$relative]
         $entryName = "$packageName/$relative"
         # 先创建条目并固定时间，再写入字节；CreateEntryFromFile 会在写入流
         # 打开后禁止修改时间，因此这里使用显式流复制保持跨构建确定性。
@@ -130,7 +140,7 @@ $metadata = [ordered]@{
     archive = "$packageName.zip"
     sha256 = $hash
     compression = 'none'
-    fileOrder = 'relative-path-utf8'
+    fileOrder = 'relative-path-ordinal-utf8'
 }
 $metadataPath = Join-Path $OutputDirectory 'BUILD-METADATA.json'
 $metadataJson = ($metadata | ConvertTo-Json -Depth 4).Replace("`r`n", "`n")

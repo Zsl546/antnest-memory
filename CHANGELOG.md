@@ -1,5 +1,12 @@
 # 变更记录
 
+## 2.2.2 · 2026-12-13
+
+- 修复发布 ZIP 与快照清单依赖 PowerShell 文化排序的问题；文件顺序统一改为 .NET `StringComparer.Ordinal`。
+- 文件集合、大小和 SHA-256 实际一致时，中文 Windows 与英文 GitHub Runner 不再因排序规则不同生成不同清单字节。
+- `BUILD-METADATA.json` 的文件顺序标识更新为 `relative-path-ordinal-utf8`。
+- 新增 `2026-12-13-r4` 快照；其余运行能力、数据格式和 MCP 协议与 2.2.1 相同。
+
 ## 2.2.1 · 2026-12-13
 
 - 召回改为词项相关性优先：中文 bigram、英文标识符和 IDF 覆盖率先过滤噪音，FTS、SimHash、外部引擎与 RRF 只做辅助融合。
