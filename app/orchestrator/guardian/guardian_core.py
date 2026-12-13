@@ -406,7 +406,6 @@ class GuardianHub:
                 rec = None
                 for old in self._incidents:
                     if (old["fingerprint"] == fingerprint and
-                            at - old["last_at"] < suppress and
                             old["state"] in ("open", "ack")):
                         rec = old
                         break
@@ -417,6 +416,11 @@ class GuardianHub:
                     rec["occurrences"] += 1
                     rec["last_at"] = at
                     rec["detail"] = detail
+                    rec["state"] = "open"
+                    try:
+                        self._incidents.remove(rec)
+                    except ValueError:
+                        pass
                 else:
                     rec = {
                         "id": len(self._incidents) + 1, "kind": kind,
@@ -440,6 +444,62 @@ class GuardianHub:
         except Exception:
             self._mark_degraded()
             return None
+
+    # 定义说明：
+    # 注释版本：2026-12-13-v1
+    # 类型：方法 `_resolve_incident_fingerprint`。
+    # 目的：持续条件恢复后按稳定指纹自动关闭活动事件。
+    # 输入：``fingerprint`` 稳定指纹与 ``at`` 当前时间。
+    # 输出：关闭的事件数量。
+    # 副作用：SQLite 模式更新 guard_incident；内存模式只改当前列表状态。
+    # 实现：两种存储路径使用完全相同的指纹语义，避免测试模式与生产模式行为分叉。
+    # 优势：状态恢复和事件写入都围绕 fingerprint 幂等，调用方无需保存临时 id。
+    def _resolve_incident_fingerprint(self, fingerprint: str, at: float) -> int:
+        try:
+            if self.conn is not None:
+                with self._db_lock:
+                    return gstore.resolve_incidents_by_fingerprint(
+                        self.conn, fingerprint, now_fn=lambda: at)
+            changed = 0
+            for rec in self._incidents:
+                if rec["fingerprint"] == fingerprint and rec["state"] in ("open", "ack"):
+                    rec["state"] = "resolved"
+                    rec["last_at"] = at
+                    changed += 1
+            return changed
+        except Exception:
+            self._mark_degraded()
+            return 0
+
+    # 定义说明：
+    # 注释版本：2026-12-13-v1
+    # 类型：方法 `_resolve_expired_loop_incidents`。
+    # 目的：关闭超过抑制窗口且没有再次复发的 loop 类事件。
+    # 输入：``at`` 当前采样时间。
+    # 输出：本次自动关闭的 loop 事件数量。
+    # 副作用：更新活动 guard_incident 状态。
+    # 实现：复用事件持续期间的 last_at；每次复发都会刷新 last_at，因此不会误关仍在循环的事件。
+    # 优势：把循环检测从一次性告警变为会自动收敛的状态机，避免历史 warn 永久影响健康等级。
+    def _resolve_expired_loop_incidents(self, at: float) -> int:
+        if self.conn is None or not self.cfg.loop.enabled:
+            return 0
+        try:
+            with self._db_lock:
+                rows = gstore.list_incidents(
+                    self.conn, kind="loop", state="all", limit=100)
+                changed = 0
+                for rec in rows:
+                    if (rec["state"] in ("open", "ack") and
+                            at - float(rec["last_at"]) >=
+                            float(self.cfg.loop.suppress_window_s)):
+                        if gstore.set_incident_state(
+                                self.conn, int(rec["id"]), "resolved",
+                                now_fn=lambda: at):
+                            changed += 1
+                return changed
+        except Exception:
+            self._mark_degraded()
+            return 0
 
     # ---------------- 热路径检测（error / B1 / L1 / L4 / L5）----------------
 
@@ -491,6 +551,9 @@ class GuardianHub:
                         at=at, suppress=self.cfg.error.suppress_window_s)
             else:
                 self._b1_consecutive[tool] = 0
+                if self.cfg.block.enabled and not self.is_detector_paused("call_timeout"):
+                    # 连续超时计数归零即代表该次阻塞条件恢复；按工具精确关闭对应事件。
+                    self._resolve_incident_fingerprint(f"B|call_timeout|{tool}", at)
 
             exempt = (set(self.cfg.whitelist.loop_exempt) |
                       set(self.cfg.whitelist.tools) | set(self._suppressed_tools))
@@ -642,6 +705,10 @@ class GuardianHub:
                                         "max_pending": self.cfg.block.outbox_max_pending,
                                         "stale_s": stale, "last_error": sig["last_error"]},
                                 at=at, suppress=self.cfg.error.suppress_window_s)
+                        else:
+                            # 队列重新可推进或积压回落到阈值内时，自动关闭同一稳定指纹。
+                            self._resolve_incident_fingerprint(
+                                "B|outbox_backlog|outbox", at)
                 except Exception:
                     pass  # 表不存在/只读 → 保持默认信号
 
@@ -664,6 +731,9 @@ class GuardianHub:
                                 "interval_s": hbcfg.interval_s,
                                 "miss_factor": hbcfg.miss_factor},
                         at=at, suppress=self.cfg.error.suppress_window_s)
+                elif hb is not None:
+                    self._resolve_incident_fingerprint(
+                        "B|heartbeat_miss|guardian", at)
 
             # ---- B5 待审积压（跨周期抑制）----
             if self.cfg.block.enabled and not self.is_detector_paused("review_backlog"):
@@ -680,10 +750,15 @@ class GuardianHub:
                                 "max": self.cfg.block.review_backlog_max,
                                 "periods": self._b5_periods},
                         at=at, suppress=self.cfg.error.suppress_window_s)
+                elif self._b5_periods == 0:
+                    self._resolve_incident_fingerprint(
+                        "B|review_backlog|review", at)
 
             self._sample_count += 1
             # ---- L2 / L3（依赖 hardening 审计/WAL，无数据不伪造）----
             self._detect_audit_loops(at)
+            # loop 事件是短生命周期告警：窗口内复发会刷新 last_at，窗口后无复发则收敛。
+            self._resolve_expired_loop_incidents(at)
         except Exception:
             self._mark_degraded()
         return dict(sig)

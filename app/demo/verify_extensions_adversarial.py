@@ -28,6 +28,15 @@ import sys
 import tempfile
 import time
 
+# Windows 控制台默认使用 GBK 时，`regression_baseline.py` 返回的 ✅ 等符号
+# 会在打印证据时触发 UnicodeEncodeError。测试输出统一改为 UTF-8，并允许替换
+# 无法编码的字符；该调整只影响测试终端，不改变被测产品行为或业务数据。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.environ["NEURO_ENABLE_HINDSIGHT"] = "0"
@@ -214,10 +223,12 @@ def c1_source_guard():
     R2_AUTHORIZED_HASH = {
         "router": "d5eeb6b29517296cc5f07127e1826c707cc0854022ab45c90132cd23b2cbf229",
         "store":  "ca6ddf2c4c0f732c8462d814edb1d9e35bf3a192e264e16911107385851c397a",
-        "brain":  "238965930b2e69a9349f707bc28cc2f5b3444caa7310c6a3fed7aa8f12a9db67",
-        "scheduler": "1221f48fe932f61fd8e351a51cdb6cbd32600fc80ed4b8ddf8bb791429b6b79b",
+        # 2026-11-26：cycle B 生产接线与 Obsidian 自动投影为授权变更，锁定当前合法态。
+        "brain":  "4ec5e2537794fa04e9430638986c846350dc0b4e5bb951327530acfa5867117f",
+        # 2026-12-13：scheduler 增加 Codex 会话租约兜底，属于本次生命周期修复的授权变更。
+        "scheduler": "6f140924d3dcf65e42c8e1c7e71d885b0ad77da822aedba76b3e4f44ada881f8",
         "hub_config": "4e2e2964aa6931aff057123569b375334800535700cae51ef5555d3026bd74a6",
-        "config": "473fc0aba0f2ffb5915aea787c14118a4b567d69d16aac98b8c1c66f7989e2e7",
+        "config": "bc44c0dbd75319d6db87f4898d66a63e0cd0b8004ce557cb2cead6ad5446b331",
         "gate": "f441d2ec9c06a5e63a738ec2d0c8a3b7256d8992e0665883d26f61ae84831eb9",
         "dedup": "8da924cccc7efb20b94afc5f51151d328383aef9778dff001969e49a2dd62720",
         "fusion": "bd9d9a66f27f4efd573e40ecf5240d1be493522efdb786f7f95ba9c5cf49a825",
@@ -266,7 +277,9 @@ def c1_source_guard():
     # 行为等价的第二半：公共行为逐字节等价（独立子进程，不污染本进程环境）
     p = subprocess.run(
         [sys.executable, os.path.join(ROOT, "demo", "regression_baseline.py"), "--check"],
-        capture_output=True, text=True, timeout=120)
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+        timeout=120)
     baseline_ok = (p.returncode == 0)
 
     ok = r2_hash_ok and not sig_diff and tools_ok and baseline_ok
@@ -286,8 +299,11 @@ def c1_source_guard():
 # 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
 # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def c1_regression():
-    p = subprocess.run([sys.executable, os.path.join(ROOT, "demo", "regression_baseline.py"),
-                        "--check"], capture_output=True, text=True, timeout=120)
+    p = subprocess.run(
+        [sys.executable, os.path.join(ROOT, "demo", "regression_baseline.py"), "--check"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+        timeout=120)
     out = (p.stdout or p.stderr or "").strip().splitlines()
     return (p.returncode == 0,
             f"returncode={p.returncode}（期望 0）；末行={out[-1] if out else '(空)'}")

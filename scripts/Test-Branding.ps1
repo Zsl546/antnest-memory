@@ -65,10 +65,10 @@ function Read-RequiredText([string]$RelativePath) {
 }
 
 $version = (Read-RequiredText 'VERSION').Trim()
-if ($version -eq '2.1.0') {
-    Add-Pass '版本号已升级到 2.1.0'
+if ($version -eq '2.2.0') {
+    Add-Pass '版本号已升级到 2.2.0'
 } else {
-    Add-Failure "版本号应为 2.1.0，实际为：$version"
+    Add-Failure "版本号应为 2.2.0，实际为：$version"
 }
 
 $branding = Read-RequiredText 'docs\brand\GUIDELINES.md'
@@ -188,7 +188,7 @@ $required = @(
     'Uninstall-AntNest.cmd',
     'installer\scripts\Install-AntNest.ps1',
     'installer\scripts\Uninstall-AntNest.ps1',
-    'docs\releases\notes\v2.1.0.md',
+    'docs\releases\notes\v2.2.0.md',
     'docs\brand\antnest-mark.svg',
     'docs\brand\antnest-mark-1024.png',
     'docs\brand\antnest-github-social-preview.svg',

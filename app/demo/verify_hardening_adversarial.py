@@ -462,20 +462,23 @@ def a_s4():
         sh_rec = os.path.join(ROOT, "docker", "recover-neuro.sh")
 
         # bash -n 语法（C 部分也会再跑一次，这里针对 S4）
-        r0 = subprocess.run(["bash", "-n", sh_read, sh_rec], capture_output=True, text=True)
+        r0 = subprocess.run(["bash", "-n", sh_read, sh_rec], capture_output=True,
+                            text=True, encoding="utf-8", errors="replace")
         check(s, "S4-A1 bash -n语法", r0.returncode == 0,
               f"rc={r0.returncode} stderr={r0.stderr.strip()[:80]}")
 
         # 健康 vs 不健康退出码不同：用假 docker 让 python_import 成功、db 可写、containers 分支
         env_ok = dict(os.environ, DOCKER_BIN=fake, NEURO_PROBE_DB=os.path.join(td, "probe.db"))
-        r_ok = subprocess.run(["bash", sh_read], capture_output=True, text=True, env=env_ok, cwd=ROOT)
+        r_ok = subprocess.run(["bash", sh_read], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", env=env_ok, cwd=ROOT)
         # 不健康：用假 python 让 import 失败
         fakepy = os.path.join(td, "badpy")
         with open(fakepy, "w") as f:
             f.write("#!/usr/bin/env bash\nexit 1\n")
         os.chmod(fakepy, 0o755)
         env_bad = dict(env_ok, PY=fakepy)
-        r_bad = subprocess.run(["bash", sh_read], capture_output=True, text=True, env=env_bad, cwd=ROOT)
+        r_bad = subprocess.run(["bash", sh_read], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", env=env_bad, cwd=ROOT)
         check(s, "S4-A2 readiness健康/不健康退出码不同",
               r_ok.returncode == 0 and r_bad.returncode != 0,
               f"healthy_rc={r_ok.returncode} unhealthy_rc={r_bad.returncode} "
@@ -485,7 +488,8 @@ def a_s4():
         open(log, "w").close()
         env_rec = dict(os.environ, DOCKER_BIN=fake,
                        NEURO_CONTAINER_ALLOWLIST="svc-a,svc-b", NEURO_REQUIRE_APPLY="1")
-        r_dry = subprocess.run(["bash", sh_rec], capture_output=True, text=True, env=env_rec, cwd=ROOT)
+        r_dry = subprocess.run(["bash", sh_rec], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", env=env_rec, cwd=ROOT)
         calls = open(log).read().strip()
         check(s, "S4-A3 默认dry-run零容器操作",
               r_dry.returncode == 0 and calls == "",
@@ -495,7 +499,7 @@ def a_s4():
         open(log, "w").close()
         env_empty = dict(env_rec, NEURO_CONTAINER_ALLOWLIST="")
         r_empty = subprocess.run(["bash", sh_rec, "--apply"], capture_output=True, text=True,
-                                 env=env_empty, cwd=ROOT)
+                                 encoding="utf-8", errors="replace", env=env_empty, cwd=ROOT)
         calls2 = open(log).read().strip()
         check(s, "S4-A4 白名单空--apply拒绝操作",
               r_empty.returncode == 0 and calls2 == "" and "reject" in r_empty.stdout,
@@ -1135,7 +1139,8 @@ def b_global():
             "import orchestrator.mcp_server as m;"
             "print(len(m.TOOLS));print(','.join(getattr(t,'name','') for t in m.TOOLS))" % ROOT)
     out = subprocess.run([os.path.join(ROOT, ".venv", "bin", "python"), "-c", code],
-                         capture_output=True, text=True, cwd=ROOT)
+                         capture_output=True, text=True, encoding="utf-8",
+                         errors="replace", cwd=ROOT)
     lines = out.stdout.strip().splitlines()
     cnt = int(lines[0]) if lines else -1
     check(sB, "B2-既有7工具零退化",
@@ -1150,7 +1155,8 @@ def b_global():
              "r=rt.install(m,cfg=HardeningConfig(enabled=False));"
              "print(r['installed'],m.brain,m.bridge)" % ROOT)
     out2 = subprocess.run([os.path.join(ROOT, ".venv", "bin", "python"), "-c", code2],
-                          capture_output=True, text=True, cwd=ROOT)
+                          capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", cwd=ROOT)
     check(sB, "B3-enabled=false零替换",
           out2.stdout.strip() == "False B R",
           f"out={out2.stdout.strip()!r}")
@@ -1267,13 +1273,15 @@ def c_integrity():
                        + [os.path.join(ROOT, "orchestrator", f) for f in sorted(os.listdir(os.path.join(ROOT, "orchestrator"))) if f.endswith(".py")]
                        + [os.path.join(ROOT, "orchestrator", "hardening", f) for f in sorted(os.listdir(os.path.join(ROOT, "orchestrator", "hardening"))) if f.endswith(".py")]
                        + [os.path.join(ROOT, "demo", f) for f in sorted(os.listdir(os.path.join(ROOT, "demo"))) if f.endswith(".py")],
-                       capture_output=True, text=True, cwd=ROOT)
+                       capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", cwd=ROOT)
     check(sC, "C1-py_compile全量", r.returncode == 0,
           f"rc={r.returncode} stderr={r.stderr.strip()[:120]}")
 
     # C2 bash -n
     shs = [os.path.join(ROOT, "docker", f) for f in os.listdir(os.path.join(ROOT, "docker")) if f.endswith(".sh")]
-    r2 = subprocess.run(["bash", "-n"] + shs, capture_output=True, text=True)
+    r2 = subprocess.run(["bash", "-n"] + shs, capture_output=True, text=True,
+                        encoding="utf-8", errors="replace")
     check(sC, "C2-bash -n全部脚本", r2.returncode == 0,
           f"rc={r2.returncode} scripts={[os.path.basename(x) for x in shs]} stderr={r2.stderr.strip()[:80]}")
 
@@ -1286,7 +1294,8 @@ def c_integrity():
         code = ("import sys;sys.path.insert(0,%r);"
                 "import orchestrator.hardening.%s;print('ok')" % (ROOT, m))
         rr = subprocess.run([os.path.join(ROOT, ".venv", "bin", "python"), "-c", code],
-                            capture_output=True, text=True, cwd=ROOT, timeout=60)
+                            capture_output=True, text=True, encoding="utf-8",
+                            errors="replace", cwd=ROOT, timeout=60)
         if rr.returncode != 0:
             bad.append(f"{m}:{rr.stderr.strip()[:60]}")
     after = prod_snapshot()
@@ -1297,7 +1306,8 @@ def c_integrity():
     # C4 SDK 适用性判定（N/A：本项目用 MCP SDK，非 CodeBuddy Agent SDK）
     r3 = subprocess.run([os.path.join(ROOT, ".venv", "bin", "python"), "-c",
                          "import importlib.util;print(importlib.util.find_spec('codebuddy_agent_sdk'))"],
-                        capture_output=True, text=True, cwd=ROOT)
+                        capture_output=True, text=True, encoding="utf-8",
+                        errors="replace", cwd=ROOT)
     check(sC, "C4-SDK清单适用性N/A",
           "None" in r3.stdout or r3.returncode != 0,
           f"codebuddy_agent_sdk_spec={r3.stdout.strip()!r} -> N/A(项目用MCP SDK)")

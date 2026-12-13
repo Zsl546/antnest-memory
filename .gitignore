@@ -8,8 +8,10 @@ app/obsidian-vault/
 app/models/
 service/logs/
 service/pids/
+service/leases/
 service/backups/
 service/config.ps1
+service/config.local.json
 
 # Local environment and credentials
 .env

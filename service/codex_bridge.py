@@ -1,14 +1,14 @@
-"""蚁巢本地常驻服务的 Codex MCP 启动桥。
+"""Codex MCP bootstrap for the local Neuro-Brain resident service.
 
-运行在 MCP 服务进程内：检查本地服务、必要时唤醒独立守护进程，再把控制权交给
-进程内的 orchestrator.mcp_server_guardian。不得写入 stdout（MCP JSON-RPC 通道），
-诊断信息只写入日志文件。
+Runs INSIDE the MCP server process: verify local services, wake the standalone
+daemon if needed, then hand over to orchestrator.mcp_server_guardian in-process.
+Never writes to stdout (MCP JSON-RPC channel); diagnostics go to a log file.
 """
 # --- 蚁巢源码说明 ---
 # 注释版本：2026-11-29-v2
 # 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
 # 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
-# 文件目的：蚁巢本地常驻服务的 Codex MCP 启动桥。 运行在 MCP 服务进程内：检查本地服务、必要时唤醒独立守护进程，再把控制权交给 进程内的 orchestrator.mcp_server_guardian。不得写入 stdout（MCP JSON-RPC 通道）， 诊断信息只写入日志文件。
+# 文件目的：在 MCP 进程内登记会话租约、启动共享监督器并交接给守护版 MCP server。
 # 主要实现逻辑：先加载依赖与符号，定义 7 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
 # 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
 # 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
@@ -23,13 +23,16 @@ import sys
 import time
 from pathlib import Path
 
-from paths import MAIN_DB, PROJECT_ROOT, SERVICE_ROOT, VAULT
+from session_supervisor import PROJECT_ROOT, SessionLease
 
+SERVICE_ROOT = Path(__file__).resolve().parent
 PORTS = (7687, 6333, 8888, 8765, 8001)
 LOG_FILE = SERVICE_ROOT / "logs" / "codex_bridge.log"
+PID_ROOT = SERVICE_ROOT / "pids"
+MAINTENANCE_FLAG = PID_ROOT / "maintenance.lock"
+WATCHDOG_PID = PID_ROOT / "watchdog.pid"
+SUPERVISOR_PID = PID_ROOT / "session_supervisor.pid"
 DEVNULL = subprocess.DEVNULL
-WATCHDOG_PID = SERVICE_ROOT / "pids" / "watchdog.pid"
-MAINTENANCE_FLAG = SERVICE_ROOT / "pids" / "maintenance.lock"
 
 
 # 定义说明：
@@ -83,27 +86,24 @@ def all_up() -> bool:
 # 定义说明：
 # 注释版本：2026-11-29-v2
 # 类型：函数 `pid_alive`。
-# 目的：检查守护进程是否仍存活。 Windows 的 tasklist 在极少数句柄异常时可能给出空输出。先归一为空字符串， 可避免成员判断触发 TypeError，并让调用方安全地进入“需要重新拉起”的分支。
+# 目的：实现 `pid_alive` 对应的单一职责，供模块内或外部调用
 # 输入：`pid`（int）。
 # 输出：返回类型声明为 `bool`。
 # 副作用：函数体直接调用 `subprocess.check_output`、`isinstance`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
-# 实现：调用或断言，然后条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
+# 实现：条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
 # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def pid_alive(pid: int) -> bool:
-    """检查守护进程是否仍存活。
-
-    Windows 的 tasklist 在极少数句柄异常时可能给出空输出。先归一为空字符串，
-    可避免成员判断触发 TypeError，并让调用方安全地进入“需要重新拉起”的分支。
-    """
     if pid <= 0:
         return False
     try:
         out = subprocess.check_output(
             ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+            text=True,
             stderr=DEVNULL,
             timeout=5,
-            text=True,
         )
+        # Windows 子进程在极少数句柄异常时可能返回 None；先显式归一到字符串，
+        # 否则成员判断会抛出“NoneType is not iterable”，阻断整个服务自愈流程。
         text = out if isinstance(out, str) else ""
         return str(pid) in text and "No tasks" not in text
     except (OSError, subprocess.SubprocessError, TypeError, ValueError):
@@ -113,14 +113,13 @@ def pid_alive(pid: int) -> bool:
 # 定义说明：
 # 注释版本：2026-11-29-v2
 # 类型：函数 `daemon_running`。
-# 目的：读取守护 PID 并验证进程，避免桥接重复拉起守护实例。
+# 目的：实现 `daemon_running` 对应的单一职责，供模块内或外部调用
 # 输入：无显式参数。
 # 输出：返回类型声明为 `bool`。
 # 副作用：函数体直接调用 `int`、`WATCHDOG_PID.read_text(encoding='ascii').strip`、`WATCHDOG_PID.read_text`、`pid_alive`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
-# 实现：调用或断言，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+# 实现：异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
 # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def daemon_running() -> bool:
-    """读取守护 PID 并验证进程，避免桥接重复拉起守护实例。"""
     try:
         pid = int(WATCHDOG_PID.read_text(encoding="ascii").strip())
     except (OSError, ValueError):
@@ -137,51 +136,75 @@ def daemon_running() -> bool:
 # 副作用：函数体直接调用 `MAINTENANCE_FLAG.exists`、`log`、`all_up`、`trigger.parent.mkdir`、`trigger.touch`、`daemon_running`、`subprocess.Popen`、`str` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
 # 实现：条件分支，然后调用或断言，然后状态准备，然后异常处理或降级，然后循环处理；关键分支和回退以函数体为准。
 # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
+def supervisor_running() -> bool:
+    """判断唯一会话监督器 PID 是否仍存活。
+
+    输入：无。
+    输出：存活为 True。
+    副作用：只读 PID 文件并调用 tasklist。
+    关键实现：PID 文件不存在或内容损坏都视为未运行，由启动器负责重新拉起。
+    """
+    try:
+        return pid_alive(int(SUPERVISOR_PID.read_text(encoding="ascii").strip()))
+    except (OSError, ValueError):
+        return False
+
+
+def ensure_supervisor() -> bool:
+    """确保本机唯一的 Codex 会话监督器已经启动。
+
+    输入：无。
+    输出：监督器在等待窗口内存活则返回 True。
+    副作用：可能隐藏启动 `session_supervisor.py`。
+    关键实现：所有 MCP 桥接只申请租约并唤醒监督器，不再各自启动 watchdog/scheduler；
+    监督器内部再用命名互斥量消除并发 Codex 窗口的竞态。
+    """
+    if supervisor_running():
+        return True
+    powershell = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+    launcher = SERVICE_ROOT / "start_session_supervisor_hidden.ps1"
+    try:
+        subprocess.run(
+            [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass",
+             "-WindowStyle", "Hidden", "-File", str(launcher)],
+            stdout=DEVNULL, stderr=DEVNULL, timeout=20,
+            creationflags=0x08000000, close_fds=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        log("supervisor launch failed: %s" % exc)
+        return False
+    deadline = time.time() + 15
+    while time.time() < deadline:
+        if supervisor_running():
+            log("session supervisor is running")
+            return True
+        time.sleep(0.5)
+    log("session supervisor start was not confirmed")
+    return False
+
+
 def ensure_services() -> None:
-    # 维护锁存在时由维护脚本独占服务生命周期，桥接层不得并发重启容器。
+    """等待会话监督器把本机依赖启动到可服务状态。
+
+    输入：无；调用前当前 bridge 必须已经登记租约。
+    输出：无返回值。
+    副作用：可能启动共享监督器并轮询五个本地端口。
+    关键实现：启动失败也继续进入 MCP 降级模式，不能让宿主的 Codex 因记忆服务故障无法启动。
+    """
     if MAINTENANCE_FLAG.exists():
-        log("maintenance.lock present; skipping service reconciliation")
-        return
+        log("maintenance.lock present; dependency reconciliation deferred to supervisor")
     if all_up():
         log("OK services already online")
+        ensure_supervisor()
         return
 
-    # Wake the resident daemon immediately via a trigger file (no scheduler binary).
-    log("DOWN detected, signalling local daemon")
-    trigger = SERVICE_ROOT / "pids" / "check.now"
-    try:
-        trigger.parent.mkdir(parents=True, exist_ok=True)
-        trigger.touch()
-        log("trigger written")
-    except OSError as exc:
-        log("trigger failed: %s" % exc)
-
-    # 守护已经存活时只发送唤醒触发，避免多实例竞争端口和 Docker 容器。
-    if daemon_running():
-        log("daemon already running; spawn skipped")
-        return
-
-    # Spawn a daemon only if none is running; single-instance guard handles duplicates.
-    ps = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
-    try:
-        subprocess.Popen(
-            [ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
-             "-File", str(SERVICE_ROOT / "watchdog.ps1"), "-Daemon"],
-            stdout=DEVNULL, stderr=DEVNULL,
-            creationflags=0x00000008 | 0x00000200,  # DETACHED | NEW_PROCESS_GROUP
-            close_fds=True,
-        )
-        log("daemon spawn requested")
-    except OSError as exc:
-        log("daemon spawn failed: %s" % exc)
-
-    deadline = time.time() + 75
+    log("DOWN detected; requesting shared session supervisor")
+    ensure_supervisor()
+    deadline = time.time() + 90
     while time.time() < deadline:
         if all_up():
-            log("OK services restored by local daemon")
+            log("OK services restored by Codex session supervisor")
             return
         time.sleep(2)
-
     log("WARN starting MCP anyway; unavailable engines degrade gracefully")
 
 
@@ -191,10 +214,19 @@ def ensure_services() -> None:
 # 目的：作为可执行入口，组织参数、主流程、退出状态和错误边界
 # 输入：无显式参数。
 # 输出：返回类型声明为 `int`。
-# 副作用：函数体直接调用 `ensure_services`、`log`、`os.environ.pop`、`os.environ.setdefault`、`str`、`os.environ.get`、`os.chdir`、`sys.path.insert` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
-# 实现：异常处理或降级，然后循环处理，然后状态准备，然后调用或断言，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 副作用：函数体直接调用 `ensure_services`、`log`、`os.environ.pop`、`os.environ.setdefault`、`str`、`os.chdir`、`sys.path.insert`、`start_background` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：异常处理或降级，然后循环处理，然后状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
 # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def main() -> int:
+    # 会话监督器由当前进程启动时会继承这个显式根路径，避免依赖发布源码中的个人绝对路径。
+    os.environ["NEURO_PROJECT_ROOT"] = str(PROJECT_ROOT)
+    # 先登记 Codex 会话租约：即使服务启动失败或 MCP 只短暂连接，监督器也能看到会话生命周期。
+    # 正常退出由 atexit 删除租约；进程被强制结束时监督器用 bridge PID 失效立即识别。
+    lease = SessionLease()
+    try:
+        lease.start()
+    except Exception as exc:  # never block Codex startup on lease-file permission
+        log("session lease registration failed: %r" % exc)
     try:
         ensure_services()
     except Exception as exc:  # never block Codex startup on a watchdog hiccup
@@ -207,19 +239,29 @@ def main() -> int:
     os.environ["PYTHONUTF8"] = "1"
 
     os.environ.setdefault("PYTHONPATH", str(PROJECT_ROOT))
-    os.environ.setdefault("NEURO_DB_PATH", str(MAIN_DB))
-    os.environ.setdefault("NEURO_VAULT_PATH", str(VAULT))
+    os.environ.setdefault("NEURO_DB_PATH", str(PROJECT_ROOT / "data" / "memory.db"))
+    os.environ.setdefault("NEURO_VAULT_PATH", str(PROJECT_ROOT / "obsidian-vault"))
+    os.environ.setdefault("NEURO_LIBRARY_ROOT",
+                          str(PROJECT_ROOT / "data" / "knowledge-base"))
     os.environ.setdefault("NEURO_ENABLE_HINDSIGHT", "1")
     os.environ.setdefault("NEURO_ENABLE_LORE", "1")
     os.environ.setdefault("NEURO_ENABLE_MOS", "1")
     os.environ.setdefault("HINDSIGHT_URL", "http://127.0.0.1:8888")
     os.environ.setdefault("LORE_API_URL", "http://127.0.0.1:8765")
-    if os.environ.get("LORE_API_KEY"):
-        os.environ.setdefault("LORE_API_KEY", os.environ["LORE_API_KEY"])
+    os.environ.setdefault("LORE_API_KEY", "")
     os.environ.setdefault("MOS_API_URL", "http://127.0.0.1:8001")
+    os.environ.setdefault("NEURO_CYCLE_B_ON_OUTPUT", "1")
+    os.environ.setdefault("NEURO_DISABLE_INPROCESS_MAINTENANCE", "1")
 
     os.chdir(str(PROJECT_ROOT))
     sys.path.insert(0, str(PROJECT_ROOT))
+
+    # 本地自动维护：由配置开关决定是否启动；进程内单实例锁避免多 MCP 重复执行。
+    try:
+        from orchestrator.maintenance_worker import start_background
+        start_background()
+    except Exception as exc:
+        log("maintenance worker startup failed: %r" % exc)
 
     from orchestrator.mcp_server_guardian import main as serve
     return serve()

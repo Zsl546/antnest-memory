@@ -813,7 +813,10 @@ function Test-PackageLayout {
         'app\pyproject.toml',
         'app\orchestrator\mcp_server_guardian.py',
         'service\codex_bridge.py',
+        'service\session_supervisor.py',
+        'service\start_session_supervisor_hidden.ps1',
         'service\watchdog.ps1',
+        'service\start_watchdog_hidden.ps1',
         'service\install_service.ps1',
         'locks\hindsight.requirements.txt',
         'locks\lore.requirements.txt',
@@ -906,12 +909,20 @@ try {
     }
 
     if (-not $SkipServiceRegistration) {
-        Write-Step '注册并启动常驻服务'
+        Write-Step '清理自动任务并启动安装期会话监督'
         & 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' `
             -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ServiceRoot 'install_service.ps1')
-        if ($LASTEXITCODE -ne 0) { Fail '计划任务注册失败。' }
+        if ($LASTEXITCODE -ne 0) { Fail '自动任务清理与恢复任务登记失败。' }
+        $servicePython = Join-Path $AppRoot '.venv\Scripts\python.exe'
+        & $servicePython (Join-Path $ServiceRoot 'session_supervisor.py') `
+            --register-legacy --parent-pid $PID
+        if ($LASTEXITCODE -ne 0) { Fail '安装期会话租约登记失败。' }
+        & 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' `
+            -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ServiceRoot 'start_session_supervisor_hidden.ps1')
+        if ($LASTEXITCODE -ne 0) { Fail '蚁巢会话监督器启动失败。' }
         Wait-Ports -Ports @(7687,6333,8888,8765,8001) -TimeoutSeconds 180
         Initialize-MemoryStore
+        Write-Info '安装器退出后，临时租约失效，监督器会关闭依赖；下次由 Codex 启动。'
     }
 
     Save-InstallState -Neo4jDir $neo4j -QdrantFile $qdrant

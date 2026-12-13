@@ -2,17 +2,15 @@
 # 注释版本：2026-11-29-v2
 # 语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
 # 命名格式：函数使用 Verb-Noun；参数和局部变量使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
-# 文件目的：语言与运行环境：Windows PowerShell 5.1 / PowerShell 7，使用系统内置命令与 .NET 基础类型。
+# 文件目的：Neuro-Brain resident watchdog (standalone, no WorkBuddy session dependency).
 # 主要实现逻辑：按 PowerShell 管道和 AST/文件 API 顺序执行；函数前的说明解释局部输入、输出与副作用。
 # 方案优势：参数化 PowerShell 脚本可直接调用系统 API，同时保留类型校验和结构化错误处理；
 # 相比外部拼装命令字符串，显式参数和原生命令更容易审计、排错和跨 PowerShell 版本验证。
+# Neuro-Brain resident watchdog (standalone, no WorkBuddy session dependency).
+# Default: single check. -Daemon: keep parent alive, self-heal every 5 minutes.
 param([switch]$Daemon)
 $ErrorActionPreference = 'Continue'
-$configPath = Join-Path $PSScriptRoot 'config.ps1'
-if (-not (Test-Path -LiteralPath $configPath)) {
-    throw "缺少 service\\config.ps1；请先运行仓库根目录的 Install-AntNest.cmd。"
-}
-. $configPath
+. (Join-Path $PSScriptRoot 'config.ps1')
 
 $root     = $NB.ProjectRoot
 $venv     = Join-Path $root '.venvs'
@@ -23,6 +21,7 @@ $onnx     = Join-Path $modelDir 'onnx\model_quantized.onnx'
 New-Item -ItemType Directory -Path $pidRoot -Force | Out-Null
 New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
 $logFile = Join-Path $logRoot 'watchdog.log'
+$maintenanceFlag = Join-Path $pidRoot 'maintenance.lock'
 
 # PowerShell 定义说明：
 # 注释版本：2026-11-29-v2
@@ -36,6 +35,63 @@ function Log([string]$msg) {
     $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
     Add-Content -Path $logFile -Value $line -Encoding ASCII
     Write-Output $line
+}
+
+# PowerShell 定义说明：
+# 注释版本：2026-12-13-v1
+# 目的：读取 Codex 会话租约，判断 watchdog 是否仍有启动依据。
+# 输入：无；通过 NEURO_REQUIRE_SESSION_LEASE 和 NEURO_SESSION_LEASE_DIR 获取约束。
+# 输出：启用租约约束时存在 45 秒内心跳返回 true；未启用约束时返回 true 以兼容人工排障。
+# 副作用：只读 leases 目录，不修改数据库、容器或进程。
+# 实现：逐个解析 JSON，坏文件跳过；任一新鲜心跳即可维持共享依赖。
+# 优势：即使会话监督器异常退出，watchdog 也不会在 Codex 全部关闭后永久存活。
+function Test-ActiveSessionLease {
+    if ($env:NEURO_REQUIRE_SESSION_LEASE -ne '1') {
+        return $true
+    }
+    $leaseRoot = $env:NEURO_SESSION_LEASE_DIR
+    if ([string]::IsNullOrWhiteSpace($leaseRoot) -or -not (Test-Path -LiteralPath $leaseRoot)) {
+        return $false
+    }
+    $now = [DateTimeOffset]::UtcNow
+    foreach ($file in Get-ChildItem -LiteralPath $leaseRoot -Filter '*.json' -File -ErrorAction SilentlyContinue) {
+        try {
+            $lease = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json
+            $bridgePid = 0
+            $parentPid = 0
+            [void][int]::TryParse([string]$lease.bridge_pid, [ref]$bridgePid)
+            [void][int]::TryParse([string]$lease.parent_pid, [ref]$parentPid)
+            if ($bridgePid -le 0 -and $parentPid -gt 0) {
+                if (Get-Process -Id $parentPid -ErrorAction SilentlyContinue) {
+                    return $true
+                }
+                continue
+            }
+            $heartbeat = [DateTimeOffset]::FromUnixTimeSeconds([long]$lease.heartbeat_at)
+            if (($now - $heartbeat).TotalSeconds -le 45) {
+                return $true
+            }
+        }
+        catch {
+            continue
+        }
+    }
+    return $false
+}
+
+# Global single-instance guard. This also prevents bridge-triggered duplicate
+# daemons from racing the process-list check below.
+$mutex = [System.Threading.Mutex]::new($false, 'Global\NeuroBrainWatchdog')
+if (-not $mutex.WaitOne(0)) {
+    Log 'EXIT   duplicate watchdog mutex is already held'
+    return
+}
+[System.IO.File]::WriteAllText((Join-Path $pidRoot 'watchdog.pid'), "$PID")
+
+# 监督器负责首次启动；若启动时已经没有活动 Codex 租约，立即退出，避免手动或旧任务误拉起。
+if (-not (Test-ActiveSessionLease)) {
+    Log 'EXIT   no active Codex session lease'
+    return
 }
 
 # All service-specific env vars; cleared before every start to prevent cross-contamination
@@ -160,18 +216,19 @@ function Test-PidAlive([string]$name) {
     return [bool](Get-Process -Id $procId -ErrorAction SilentlyContinue)
 }
 
-# Docker 模式下仅对未发布宿主端口的服务执行定向重建。
-# 如果固定端口落在 Windows 动态保留区间，则短暂暂停 WinNAT，完成绑定后立即恢复；
-# 数据卷不重建，且同一个 compose 文件中的其他健康服务不会被强制重启。
 # PowerShell 定义说明：
 # 注释版本：2026-11-29-v2
 # 目的：执行可复用的内部或外部流程（函数 `Invoke-DockerCheck`）
 # 输入：无显式参数；可通过脚本变量或调用环境获得输入。
 # 输出：由函数中的未捕获输出、显式 return 和调用方赋值共同决定。
-# 副作用：函数体调用 `Get-Command`、`Log`、`Test-Path`、`Start-Process`、`Start-Sleep`、`Out-String`、`Where-Object`、`Test-Port` 等；文件、网络、进程或系统状态变化取决于这些命令和参数。
+# 副作用：函数体调用 `Test-Path`、`Log`、`Get-Command`、`Start-Process`、`Start-Sleep`、`Out-String`、`Where-Object`、`Test-Port` 等；文件、网络、进程或系统状态变化取决于这些命令和参数。
 # 实现：依次包含条件判断、循环处理、异常捕获与回退、返回结果。
 # 优势：用具名函数和显式参数封装流程，减少重复代码和隐式全局状态；相比整段内联脚本，更容易测试、替换和定位失败步骤。
 function Invoke-DockerCheck {
+    if (Test-Path $maintenanceFlag) {
+        Log 'MAINT  maintenance.lock present; container reconciliation skipped'
+        return
+    }
     $docker = Get-Command docker.exe -ErrorAction SilentlyContinue
     if (-not $docker) {
         Log 'ERROR  docker.exe not found; container services unavailable'
@@ -180,7 +237,7 @@ function Invoke-DockerCheck {
     & $docker.Source version --format '{{.Server.Version}}' *> $null
     if ($LASTEXITCODE -ne 0) {
         Log 'DOWN   Docker engine unavailable; starting Docker Desktop'
-        if (-not $NB.DockerDesktop -or -not (Test-Path $NB.DockerDesktop)) {
+        if (-not (Test-Path $NB.DockerDesktop)) {
             Log 'ERROR  Docker Desktop executable is missing'
             return
         }
@@ -200,13 +257,15 @@ function Invoke-DockerCheck {
         }
         Log 'OK     Docker engine is ready'
     }
-
     $composeOutput = (& $docker.Source compose -p $NB.ComposeProject -f $NB.ComposeFile up -d 2>&1 | Out-String)
     if ($LASTEXITCODE -ne 0) {
         $summary = ($composeOutput -replace '\s+', ' ').Trim()
         Log ("WARN   docker compose up failed: " + $summary)
     }
 
+    # Docker Desktop 偶尔会留下“容器健康但未发布宿主端口”的状态。
+    # 对缺失端口执行定向重建；若端口被 Windows 动态保留，则短暂暂停 WinNAT，
+    # 让容器先完成绑定后立即恢复网络服务。数据卷不重建，其他服务不受影响。
     $servicesByPort = @{
         '7687' = 'mos-neo4j'
         '6333' = 'mos-qdrant'
@@ -278,7 +337,7 @@ $loreEnv = @{
     LORE_CLASSIFY                = 'false'
     LORE_KNOWLEDGE_GRAPH         = 'false'
     LORE_GRAPH_EXTRACTION_ENABLED = 'false'
-    LORE_API_KEY                 = $NB.LoreApiKey
+    LORE_API_KEY                 = $env:NEURO_LORE_API_KEY
     LORE_LLM_API_KEY             = ''
 }
 $mosEnv = @{
@@ -294,7 +353,7 @@ $mosEnv = @{
     TRANSFORMERS_OFFLINE    = '1'
     NEO4J_URI               = 'bolt://localhost:7687'
     NEO4J_USER              = 'neo4j'
-    NEO4J_PASSWORD          = $NB.Neo4jPassword
+    NEO4J_PASSWORD          = $env:NEURO_NEO4J_PASSWORD
     NEO4J_DB_NAME           = 'neo4j'
     EMBEDDING_DIMENSION     = '1536'
     QDRANT_URL              = 'http://localhost:6333'
@@ -302,10 +361,10 @@ $mosEnv = @{
 
 $services = @(
     @{ Name='neo4j';     Port=7687; Exe=(Join-Path $NB.Neo4jDir 'bin\neo4j.bat'); ProcArgs='console'; WorkDir=$NB.Neo4jDir; EnvMap=@{}; Tier=1 },
-    @{ Name='qdrant';    Port=6333; Exe=(Join-Path $NB.QdrantDir 'qdrant.exe');   ProcArgs='';        WorkDir=$NB.QdrantDir; EnvMap=@{ QDRANT__SERVICE__HOST='127.0.0.1' }; Tier=1 },
+    @{ Name='qdrant';    Port=6333; Exe=(Join-Path $NB.QdrantDir 'qdrant.exe');   ProcArgs='';        WorkDir=$NB.QdrantDir; EnvMap=@{}; Tier=1 },
     @{ Name='hindsight'; Port=8888; Exe=(Join-Path $venv 'hindsight\Scripts\hindsight-api.exe'); ProcArgs='--host 127.0.0.1 --port 8888';                                WorkDir=$root; EnvMap=$hindsightEnv; Tier=2 },
-    @{ Name='lore';      Port=8765; Exe=(Join-Path $venv 'lore\Scripts\python.exe');            ProcArgs='-m uvicorn lore.server.app:app --host 127.0.0.1 --port 8765';      WorkDir=$root; EnvMap=$loreEnv;      Tier=2 },
-    @{ Name='mos';       Port=8001; Exe=(Join-Path $venv 'mos\Scripts\python.exe');             ProcArgs='-m uvicorn memos.api.server_api:app --host 127.0.0.1 --port 8001'; WorkDir=$root; EnvMap=$mosEnv;       Tier=2 }
+    @{ Name='lore';      Port=8765; Exe=(Join-Path $venv 'lore\Scripts\python.exe');            ProcArgs='-m uvicorn lore.server.app:app --host 0.0.0.0 --port 8765';      WorkDir=$root; EnvMap=$loreEnv;      Tier=2 },
+    @{ Name='mos';       Port=8001; Exe=(Join-Path $venv 'mos\Scripts\python.exe');             ProcArgs='-m uvicorn memos.api.server_api:app --host 0.0.0.0 --port 8001'; WorkDir=$root; EnvMap=$mosEnv;       Tier=2 }
 )
 
 # PowerShell 定义说明：
@@ -360,18 +419,13 @@ function Invoke-Check {
 }
 
 if ($Daemon) {
-    # Single-instance guard: a bridge-spawned daemon must not stack with the scheduled one.
-    $others = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
-        Where-Object { $_.ProcessId -ne $PID -and
-                       $_.CommandLine -like '*watchdog.ps1*' -and
-                       $_.CommandLine -like '*-Daemon*' })
-    if ($others.Count -gt 0) {
-        Log ("EXIT   duplicate daemon already running (PID={0})" -f $others[0].ProcessId)
-        return
-    }
     $triggerFile = Join-Path $NB.ServiceRoot 'pids\check.now'
     Log '=== daemon mode: enter loop (300s, wake on trigger) ==='
     while ($true) {
+        if (-not (Test-ActiveSessionLease)) {
+            Log 'EXIT   all Codex session leases expired'
+            break
+        }
         if ($NB.ServiceMode -eq 'docker') {
             Invoke-DockerCheck
         } else {

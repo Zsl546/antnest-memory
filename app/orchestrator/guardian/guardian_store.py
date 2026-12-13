@@ -236,7 +236,7 @@ def _incident_dict(row) -> dict:
 # 定义说明：
 # 注释版本：2026-11-29-v2
 # 类型：函数 `upsert_incident`。
-# 目的：同 fp 在抑制窗口内只累加 occurrences（并按需提升 severity）；否则新建。 返回 (incident_id, is_new)。
+# 目的：同一 fingerprint 只要仍有 open/ack 事件就始终复用并累加，绝不因抑制窗口过期而新建重复事件。
 # 输入：`conn`（sqlite3.Connection）、关键字参数 `kind`（str）、关键字参数 `subtype`（str）、关键字参数 `severity`（str）、关键字参数 `tool`（str）、关键字参数 `fingerprint`（str）、关键字参数 `title`（str）、关键字参数 `detail`（dict | None），默认 `None`、关键字参数 `at`（float），默认 `0.0`、关键字参数 `suppress_window_s`（float），默认 `300.0`。
 # 输出：返回类型声明为 `tuple[int, bool]`。
 # 副作用：函数体直接调用 `find_incident`、`float`、`SEVERITY_RANK.get`、`conn.execute`、`_dumps`、`int`、`conn.commit`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
@@ -246,19 +246,25 @@ def upsert_incident(conn: sqlite3.Connection, *, kind: str, subtype: str,
                     severity: str, tool: str, fingerprint: str, title: str,
                     detail: dict | None = None, at: float = 0.0,
                     suppress_window_s: float = 300.0) -> tuple[int, bool]:
-    """同 fp 在抑制窗口内只累加 occurrences（并按需提升 severity）；否则新建。
+    """复用同 fingerprint 的未关闭事件；仅在确实没有活动事件时新建。
 
-    返回 (incident_id, is_new)。
+    输入：数据库连接、事件分类、稳定指纹、当前时间与抑制窗口。
+    输出：``(incident_id, is_new)``；``is_new=False`` 表示累加了既有事件。
+    副作用：更新 ``guard_incident`` 并提交事务。
+    关键实现：抑制窗口只控制下次提醒时间 ``suppressed_until``，不再决定是否新建。
+    这样同一持续故障无论持续多久都只有一条活动事件，避免每 5 分钟重新开单。
     """
     existing = find_incident(conn, fingerprint)
-    if existing is not None and (float(at) - float(existing["last_at"])) < float(suppress_window_s):
+    if existing is not None:
         new_rank = SEVERITY_RANK.get(severity, 0)
         old_rank = SEVERITY_RANK.get(existing["severity"], 0)
         new_sev = severity if new_rank > old_rank else existing["severity"]
         conn.execute(
             "UPDATE guard_incident SET occurrences=occurrences+1, last_at=?, "
-            "severity=?, detail=? WHERE id=?",
-            (float(at), new_sev, _dumps(detail or {}), int(existing["id"])))
+            "severity=?, detail=?, title=?, state='open', suppressed_until=? "
+            "WHERE id=?",
+            (float(at), new_sev, _dumps(detail or {}), str(title),
+             float(at) + float(suppress_window_s), int(existing["id"])))
         conn.commit()
         return int(existing["id"]), False
     cur = conn.execute(
@@ -270,6 +276,25 @@ def upsert_incident(conn: sqlite3.Connection, *, kind: str, subtype: str,
          float(at) + float(suppress_window_s)))
     conn.commit()
     return int(cur.lastrowid), True
+
+
+# 定义说明：
+# 注释版本：2026-12-13-v1
+# 类型：函数 `resolve_incidents_by_fingerprint`。
+# 目的：当持续条件已恢复时，按其稳定指纹关闭所有仍处于 open/ack 的事件。
+# 输入：``conn`` 数据库连接、``fingerprint`` 稳定指纹、可选时间函数。
+# 输出：返回实际改为 resolved 的行数。
+# 副作用：更新 ``guard_incident.state`` 与 ``last_at`` 并提交事务。
+# 关键实现：一次更新同指纹全部活动行，可顺带收口历史上因旧逻辑产生的重复事件。
+# 优势：恢复动作使用数据库精确匹配，不依赖界面或人工逐条确认，也不会误关其他指纹事件。
+def resolve_incidents_by_fingerprint(conn: sqlite3.Connection, fingerprint: str,
+                                     *, now_fn=None) -> int:
+    cur = conn.execute(
+        "UPDATE guard_incident SET state='resolved', last_at=? "
+        "WHERE fingerprint=? AND state IN ('open','ack')",
+        (_now(now_fn), str(fingerprint)))
+    conn.commit()
+    return int(cur.rowcount or 0)
 
 
 # 定义说明：

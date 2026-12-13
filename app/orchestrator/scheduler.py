@@ -15,7 +15,7 @@ outbox_guard 恢复 enforce 默认真实执行（不再写死 dry_run=True）。
 # 注释版本：2026-11-29-v2
 # 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
 # 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
-# 文件目的：维护调度器（批次5）：让 maintain()/outbox 从"手动触发"变成"自动跑"。 【档0通电】单步改为三步：maintain → TTL 审核 + 陈旧候选扫描 → outbox 重放。 【全开关通电】再接入 S2 ttl_selfheal / S5 outbox_guard / S6 provenance_gc， 四段治理动作全部受 hardening.yaml 的 enabled 门控。 【真实落地 2026-11-25】保险栓已关闭：dry_run 全部由
+# 文件目的：调度维护、生命周期审核、硬化治理与 outbox 重放，并遵守 Codex 会话租约。
 # 主要实现逻辑：先加载依赖与符号，定义 3 个顶层函数，在脚本直接执行时进入主入口；每个定义前的注释说明局部职责与副作用。
 # 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
 # 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
@@ -25,9 +25,69 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
 import time
+from pathlib import Path
 
 from .brain import NeuroBrain
+
+
+# 定义说明：
+# 注释版本：2026-12-13-v1
+# 类型：函数 `_pid_alive`。
+# 目的：为 PID 型迁移租约验证 Codex 父进程是否仍存活。
+# 输入：整数 PID。
+# 输出：进程存在返回 True。
+# 副作用：Windows 下只读调用 `tasklist`，不修改目标进程。
+# 实现：仅在租约 bridge_pid=0、存在 parent_pid 时使用；常规桥接仍以心跳为准。
+# 优势：让安装期/升级期租约与监督器使用同一寿命语义，避免 scheduler 被反复重启。
+def _pid_alive(pid: int) -> bool:
+    if int(pid) <= 0:
+        return False
+    try:
+        if os.name == "nt":
+            result = subprocess.run(
+                ["tasklist", "/FI", f"PID eq {int(pid)}", "/FO", "CSV", "/NH"],
+                capture_output=True, text=True, timeout=5)
+            text = (result.stdout or "").lower()
+            return (result.returncode == 0 and str(int(pid)) in text
+                    and "no tasks" not in text)
+        os.kill(int(pid), 0)
+        return True
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+
+
+# 定义说明：
+# 注释版本：2026-12-13-v1
+# 类型：函数 `_session_lease_active`。
+# 目的：判断是否至少有一个 Codex MCP 桥接仍在续约会话租约。
+# 输入：无；通过 `NEURO_REQUIRE_SESSION_LEASE` 与 `NEURO_SESSION_LEASE_DIR` 读取监督器注入的路径。
+# 输出：需要租约时返回是否存在新鲜租约；未启用约束时始终返回 True，兼容手工维护命令。
+# 副作用：只读取 `leases/*.json`，不修改租约、数据库或进程。
+# 实现：任一租约 heartbeat 在 45 秒内即视为活动；坏文件被忽略，全部失效时触发安全退出。
+# 优势：这是监督器失联时的第二道保险，避免 scheduler 在 Codex 已全部退出后永久残留。
+def _session_lease_active() -> bool:
+    if os.getenv("NEURO_REQUIRE_SESSION_LEASE", "0") != "1":
+        return True
+    root = Path(os.getenv("NEURO_SESSION_LEASE_DIR", ""))
+    if not root.is_dir():
+        return False
+    now = time.time()
+    for path in root.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            bridge_pid = int(data.get("bridge_pid", 0))
+            parent_pid = int(data.get("parent_pid", 0))
+            if bridge_pid <= 0 and parent_pid > 0 and _pid_alive(parent_pid):
+                return True
+            heartbeat = float(data.get("heartbeat_at", 0.0))
+            if now - heartbeat <= 45.0:
+                return True
+        except (OSError, ValueError, TypeError):
+            continue
+    return False
 
 
 # 定义说明：
@@ -154,9 +214,14 @@ def tick(brain: NeuroBrain | None = None) -> dict:
 # 实现：状态准备，然后循环处理；关键分支和回退以函数体为准。
 # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def run_forever(maintain_interval: float = 86400.0, outbox_interval: float = 60.0):
+    # 监督器启动时注入租约要求；若最后一个 Codex 会话关闭，先完成当前周期再退出。
+    if not _session_lease_active():
+        return
     brain = NeuroBrain()
     last_maintain = 0.0
     while True:
+        if not _session_lease_active():
+            return
         now = time.time()
         if now - last_maintain >= maintain_interval:
             try:

@@ -39,7 +39,7 @@
 - MCP 服务名：`neuro-brain`
 - MCP 工具名：`neuro_remember`、`neuro_recall` 等 `neuro_*`
 - 核心类名：`NeuroBrain`、`NeuroOrchestrator` 等既有实现名
-- Windows 计划任务：`NeuroBrainWatchdog`
+- Windows 人工恢复任务：`NeuroBrainWatchdog`（默认禁用）
 - 默认安装目录：`%LOCALAPPDATA%\NeuroBrain`
 - 环境变量：`NEURO_*`
 - 数据库表、端口和数据路径

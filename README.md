@@ -4,13 +4,14 @@
 
 # AntNest Memory
 
-本仓库是 **蚁巢** 的源代码、文档、验证资产和 Windows 一键安装器。版本：`2.1.0`。
+本仓库是 **蚁巢** 的源代码、文档、验证资产和 Windows 一键安装器。版本：`2.2.0`。
 
 它不是个人记忆数据的备份：业务数据库、黑曜石投影、日志、缓存、备份和密钥不进入仓库。
 
 ## 从哪里开始
 
 - 首次安装：[安装与升级](docs/operations/INSTALL.md)
+- 启停边界：[Codex 会话生命周期](docs/operations/SESSION-LIFECYCLE.md)
 - 使用说明：[完整使用文档](docs/getting-started/usage.md)
 - 架构说明：[系统架构](docs/architecture/README.md)
 - 文档总览：[文档中心](docs/README.md)
@@ -36,10 +37,10 @@
 
 Windows 10/11 x64：
 
-1. 从 GitHub Release 下载 `antnest-memory-v2.1.0.zip`，或下载仓库 ZIP。
+1. 从 GitHub Release 下载 `antnest-memory-v2.2.0.zip`，或下载仓库 ZIP。
 2. 解压到普通目录，不要直接在 ZIP 内运行。
 3. 双击仓库根目录的 `Install-AntNest.cmd`。
-4. 同意 UAC；安装器会创建隔离环境、安装锁定依赖、准备 Neo4j/Qdrant、注册常驻服务并合并 Codex MCP 配置。
+4. 同意 UAC；安装器会创建隔离环境、安装锁定依赖、准备 Neo4j/Qdrant、清理旧自动任务并合并 Codex MCP 配置。
 5. 重启 Codex，确认可见 11 个 `neuro_*` 工具。
 
 默认安装目录：
@@ -56,7 +57,9 @@ Windows 10/11 x64：
 - Qdrant 1.20.2：复用已有 `C:\qdrant` 或下载官方 Windows ZIP，并校验 SHA-256。
 - Hindsight、lore、MemoryOS、orchestrator：五个隔离虚拟环境，按当前已验证环境生成锁定依赖。
 - MiniLM 量化 ONNX：从 Hugging Face 镜像下载并预置。
-- 计划任务：`NeuroBrainWatchdog`，登录触发并每 5 分钟巡检。
+- 启动方式：Codex 加载 `neuro-brain` MCP 时登记会话租约，由唯一会话监督器隐藏启动 watchdog、scheduler、容器和 Docker Desktop。
+- 关闭方式：最后一个 Codex 会话退出后，监督器先停 scheduler 与 watchdog，再停蚁巢容器；若没有其他容器，继续关闭 Docker Desktop。
+- 计划任务：不再自动运行 `Maintenance`、`Outbox` 或 `Scheduler`；`NeuroBrainWatchdog` 仅保留为禁用的人工恢复定义。
 - Codex MCP：安全合并 `%USERPROFILE%\.codex\config.toml`，已有配置先备份。
 - 网络边界：新安装默认让 Neo4j、Qdrant、Hindsight、lore、MemOS 只监听 `127.0.0.1`。
 
@@ -66,7 +69,7 @@ Windows 10/11 x64：
 pwsh -File .\installer\scripts\Install-AntNest.ps1 -ValidateOnly
 ```
 
-只读校验不会安装软件、下载依赖、写 Codex 配置或注册计划任务。
+只读校验不会安装软件、下载依赖、写 Codex 配置或修改计划任务。
 
 ## 自定义安装
 
@@ -96,7 +99,7 @@ pwsh -File .\installer\scripts\Install-AntNest.ps1 `
 ```text
 .
 ├─ app/                记忆编排器、配置、演示与验证资产
-├─ service/            常驻服务、MCP 桥接、验证与恢复
+├─ service/            Codex 按需服务、MCP 桥接、验证与恢复
 ├─ installer/          Windows 安装与卸载逻辑
 ├─ locks/              已验证环境的依赖锁
 ├─ scripts/            构建、发布、快照与质量检查

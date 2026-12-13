@@ -28,7 +28,7 @@
 ## 恢复
 
 1. 安装同版本或兼容版本到全新目录。
-2. 停止计划任务与服务。
+2. 关闭 Codex，等待会话监督器停止 scheduler、watchdog 与蚁巢容器。
 3. 恢复数据库、配置、环境库和笔记投影。
 4. 运行 `bootstrap_landing.py --only envs,lorekey,loremodel,outbox,verify`。
 5. 运行 `service/verify.py`。

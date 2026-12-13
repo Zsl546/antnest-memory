@@ -7,13 +7,13 @@
   1) 生产主库补齐专用、可识别、可精确回滚的边界内容（LANDING_PROBE 标记）
   2) 逐模块用公开 API 真实调用（dry_run=False / --apply），读回逐条核对设计契约
   3) 主链路 scheduler.tick + hardening_daemon.run_once(apply_changes=True) 真实跑
-  4) 核对现有 182 条业务记忆 / 258 条 provenance / 182 条 done outbox 基线零改写
+  4) 核对运行前业务记忆、provenance 和 outbox 基线零改写
   5) 输出 PASS/FAIL 清单与造数回滚清单（JSON）
 
 用法：
   PY=".../neuro-brain/.venv/Scripts/python.exe"
-  "$PY" <NEURO_SERVICE_ROOT>/verify_landing.py
-  "$PY" <NEURO_SERVICE_ROOT>/verify_landing.py --rollback   # 精确回滚造数
+  "$PY" C:/neuro-brain-service/verify_landing.py
+  "$PY" C:/neuro-brain-service/verify_landing.py --rollback   # 精确回滚造数
 """
 # --- 蚁巢源码说明 ---
 # 注释版本：2026-11-29-v2
@@ -35,8 +35,12 @@ import sys
 import time
 from pathlib import Path
 
-from paths import MAIN_DB, PROJECT_ROOT as ROOT, SERVICE_ROOT
+SERVICE_ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(SERVICE_ROOT))
+from session_supervisor import PROJECT_ROOT  # noqa: E402
 
+ROOT = PROJECT_ROOT
+MAIN_DB = Path(os.environ.get("NEURO_DB_PATH") or (ROOT / "data" / "memory.db"))
 BACKUP_PTR = SERVICE_ROOT / "backups" / ".landing_latest"
 STATE_JSON = SERVICE_ROOT / "backups" / "landing_probe_ids.json"
 sys.path.insert(0, str(ROOT))
@@ -344,16 +348,23 @@ def main() -> int:
                   "judge_audit", "ingest_split")) and cfg.dedup.adaptive_enabled)
 
         before = baseline_snapshot(conn)
-        check("基线快照：182 条业务记忆 / 258 条 provenance / 182 条 done",
-              before["mem"] == (182, 182, 1) and before["prov_cnt"] == 258
-              and before["done_cnt"] == 182,
+        # 基线数量会随真实业务持续增长，也可能因正常维护清空历史 done outbox。
+        # 因此这里只要求存在可保护的真实记忆和 provenance，并记录运行前实际数量；
+        # 真正的核心断言是后续逐字段哈希和计数前后完全一致，不能写死历史快照数字。
+        check("基线快照：已记录当前真实业务数据库",
+              before["mem"][0] >= 1 and before["mem"][1] >= 1
+              and before["prov_cnt"] >= 1 and before["done_cnt"] >= 0,
               {"mem": before["mem"], "prov": before["prov_cnt"],
                "done": before["done_cnt"]})
+        guard_open_before = {
+            row[0] for row in conn.execute(
+                "SELECT id FROM guard_incident WHERE state='open'").fetchall()
+        }
 
         # 现有数据不应命中孤儿/陈旧/TTL 判据（避免误伤业务）
         pre_orphan = provenance_gc.find_orphans(
             conn, cfg=provenance_gc.ProvenanceGcConfig(dry_run_default=False))
-        # 造数前不应有任何命中（现有 258 行全部干净）；造数后再核对不误伤业务
+        # 造数前不应有任何命中（现有 provenance 全部干净）；造数后再核对不误伤业务
         check("造数前 provenance 孤儿判据零命中（业务数据干净）",
               len(pre_orphan) == 0, f"pre_orphans={len(pre_orphan)}")
 
@@ -565,15 +576,15 @@ def main() -> int:
 
         # ================= 基线保护：业务数据零改写 =================
         after = baseline_snapshot(conn)
-        check("基线保护：182 条业务记忆内容/状态/权重逐字段零改写",
+        check("基线保护：业务记忆内容/状态/权重逐字段零改写",
               after["mem"] == before["mem"] and after["mem_fp"] == before["mem_fp"],
               {"before": before["mem"], "after": after["mem"],
                "fp_same": after["mem_fp"] == before["mem_fp"]})
-        check("基线保护：258 条 provenance 状态零改写",
+        check("基线保护：业务 provenance 状态零改写",
               after["prov_cnt"] == before["prov_cnt"]
               and after["prov_fp"] == before["prov_fp"],
               f"prov_fp_same={after['prov_fp'] == before['prov_fp']}")
-        check("基线保护：182 条业务 done outbox 未被误删",
+        check("基线保护：业务 done outbox 未被误删",
               after["done_cnt"] == before["done_cnt"],
               f"done {before['done_cnt']} -> {after['done_cnt']}")
 
@@ -583,14 +594,22 @@ def main() -> int:
                   "tombstone", "judge_audit_log", "cortex_event_log",
                   "mem_feedback", "review_queue_archive"):
             snap[t] = conn.execute("SELECT COUNT(*) FROM " + t).fetchone()[0]
-        guard_open = conn.execute(
-            "SELECT COUNT(*) FROM guard_incident WHERE state='open'").fetchone()[0]
+        guard_open_ids = {
+            row[0] for row in conn.execute(
+                "SELECT id FROM guard_incident WHERE state='open'").fetchall()
+        }
+        new_guard_open_ids = sorted(guard_open_ids - guard_open_before)
         check("治理日志表真实有数据（不再是全 0 空壳）",
               snap["stale_candidate"] >= 2 and snap["provenance_gc_log"] >= 3
               and snap["lifecycle_review"] >= 3 and snap["tombstone"] >= 3,
               snap)
-        check("guard health：open incident = 0", guard_open == 0,
-              f"open={guard_open}")
+        # 生产库可能已有等待人工处理的历史 incident。回归的正确判据是本次测试
+        # 不新增 open incident，而不是强迫一个持续运行的线上系统永远保持 0。
+        check("guard health：本次回归未新增 open incident",
+              not new_guard_open_ids,
+              {"before": sorted(guard_open_before),
+               "after": sorted(guard_open_ids),
+               "new": new_guard_open_ids})
 
         # 摘要上传真实落盘核对
         node_files = list(lib_root.rglob("*.node.json"))
@@ -605,7 +624,28 @@ def main() -> int:
         STATE_JSON.write_text(json.dumps(ids, ensure_ascii=False, indent=2),
                               encoding="utf-8")
     finally:
-        brain.store.close()
+        # 无论断言失败、异常中断还是正常 PASS，都必须精确回滚本次探针。
+        # 仅关闭数据库连接会把 LANDING_PROBE 留在生产 outbox，守护器随后会把
+        # 测试造数误判为真实积压；因此清理必须与连接关闭处于同一 finally 边界。
+        cleanup_error = ""
+        try:
+            _cleanup(conn)
+            for _f in lib_root.rglob("*.node.json"):
+                _f.unlink(missing_ok=True)
+            # 探针已被精确删除，持久化的旧 id 清单不再有回滚价值，避免下次误用。
+            STATE_JSON.unlink(missing_ok=True)
+        except Exception as exc:  # noqa: BLE001
+            cleanup_error = f"{type(exc).__name__}: {exc}"
+            print(f"FAIL 测试清理 :: {cleanup_error}", flush=True)
+        finally:
+            try:
+                brain.store.close()
+            except Exception as exc:  # noqa: BLE001
+                suffix = f"close: {type(exc).__name__}: {exc}"
+                cleanup_error = (cleanup_error + "; " + suffix).strip("; ")
+        # 清理本身是测试结果的一部分：若生产库残留探针，即使功能断言全过也必须判失败。
+        check("测试清理：LANDING_PROBE 与上传产物已全部回滚",
+              not cleanup_error, cleanup_error or "clean")
 
     ok = all(c["ok"] for c in CHECKS)
     print("\n" + json.dumps({"checks": len(CHECKS),

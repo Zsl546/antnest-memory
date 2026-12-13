@@ -18,6 +18,13 @@ $NB = @{
     Neo4jDir     = (Join-Path (Split-Path -Parent $PSScriptRoot) 'tools\neo4j')
     QdrantDir    = (Join-Path (Split-Path -Parent $PSScriptRoot) 'tools\qdrant')
     TaskName     = 'NeuroBrainWatchdog'
+    TaskNames    = @(
+        'NeuroBrainWatchdog',
+        'NeuroBrainMaintenance',
+        'NeuroBrainOutbox',
+        'NeuroBrainScheduler'
+    )
+    LeaseRoot    = (Join-Path $PSScriptRoot 'leases')
     Neo4jPassword = $env:NEURO_NEO4J_PASSWORD
     LoreApiKey    = $env:NEURO_LORE_API_KEY
 }

@@ -1,5 +1,26 @@
 # 变更记录
 
+## 2.2.0 · 2026-12-13
+
+- 启动策略改为 Codex 按需加载：Windows 登录、后台空闲和未使用记忆 MCP 时不再启动 Docker 或看门狗。
+- 新增机器级唯一 `session_supervisor.py`：多个 Codex 会话共享一个 watchdog、一个 scheduler 和一套依赖。
+- 每个 `codex_bridge.py` 创建独立会话租约并每 10 秒续约；最后一个租约失效后按
+  `scheduler → watchdog → Compose → Docker Desktop` 顺序关闭。
+- 删除 `NeuroBrainMaintenance`、`NeuroBrainOutbox`、`NeuroBrainScheduler` 自动计划任务；
+  `NeuroBrainWatchdog` 仅保留为禁用的人工恢复定义。
+- watchdog 与 scheduler 增加租约兜底检查，避免会话监督器异常时永久常驻。
+- 修复测试探针污染生产 outbox：`verify_landing.py` 无论 PASS/FAIL/异常均在 finally 中回滚，
+  `run_all_verify.py` 增加末置回滚和 atexit 兜底。
+- 修复守护事件无限重复：同一 fingerprint 的 open/ack 事件始终复用；outbox、心跳、待审和
+  loop 条件恢复后自动 resolved；历史重复事件已收口。
+- 新增 `service/start_watchdog_hidden.ps1`，由会话监督器以无窗口方式拉起守护进程。
+- `NeuroBrainWatchdog` 保留为人工排障任务，但默认禁用；Docker Desktop `AutoStart` 关闭，`OpenUIOnStartupDisabled` 开启。
+- 修复 Python 直接分离启动 PowerShell 时守护进程未进入主循环的问题，并消除启动器管道句柄导致桥接等待的问题。
+- Neo4j 冷启动健康检查超时由 5 秒调整为 15 秒并增加 30 秒启动宽限，避免 `cypher-shell` 实测约 7 秒时被误判为 unhealthy。
+- 修复 Windows 中文环境下对抗验证子进程按 GBK 解码 UTF-8 输出造成的假失败；基线回归改为校验运行前后数据零改写，不再写死历史记忆数量。
+- 不修改数据库结构、MCP 工具协议、记忆语义或业务数据。
+- 新增 `2026-12-13-r1` 快照。
+
 ## 2.1.0 · 2026-11-29
 
 - 建立“源码注释六要素”标准：语言与运行环境、命名格式、文件目的、主要实现逻辑、方案优势、输入输出与副作用。

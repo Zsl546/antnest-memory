@@ -105,8 +105,11 @@ services:
     healthcheck:  # [批次7]
       test: ["CMD-SHELL", "cypher-shell -u neo4j -p ${NEO4J_PASSWORD:-<LOCAL_NEO4J_PASSWORD>} 'RETURN 1' > /dev/null 2>&1"]
       interval: 10s
-      timeout: 5s
+      # 冷启动时 cypher-shell 需要初始化 JVM 并建立 Bolt 会话；本机实测约 7 秒。
+      # 5 秒会把已经启动的 Neo4j 误判为 unhealthy，进而触发 Compose 失败与无谓重建。
+      timeout: 15s
       retries: 12
+      start_period: 30s
 
   mos-qdrant:
     image: qdrant/qdrant:latest

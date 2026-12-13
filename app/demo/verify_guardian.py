@@ -402,18 +402,18 @@ class GuardianAC(unittest.TestCase):
     # 定义说明：
     # 注释版本：2026-11-29-v2
     # 类型：函数 `prod_guardian_snapshot`。
-    # 目的：只核对生产库中的守护状态。 生产记忆库和知识库会由常驻服务持续写入，整目录哈希无法区分 “守护线程写污染”和“正常业务写入”。本测试的真实断言是： guard_* 表与 op_state 中 guardian.* 键保持不变。
+    # 目的：核对生产库中的守护稳定不变量，避免把正常并发心跳误判为污染。
     # 输入：实例自身。
     # 输出：无显式返回注解；具体结果由 `return` 语句决定。
-    # 副作用：函数体直接调用 `os.path.join`、`os.path.exists`、`sqlite3.connect`、`conn.execute`、`conn.execute(f'SELECT * FROM {table} ORDER BY rowid').fetchall`、`tuple`、`conn.execute("SELECT * FROM op_state WHERE key LIKE 'guardian.%' ORDER BY key").fetchall`、`conn.close`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
-    # 实现：调用或断言，然后状态准备，然后条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
+    # 副作用：只读连接生产库，读取完整性、表结构、守护键名与调用日志统计。
+    # 实现：使用 schema SQL、PRAGMA 和键集合作为稳定指纹；不比较 heartbeat_at 等必然变化值。
     # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def prod_guardian_snapshot(self):
         """只核对生产库中的守护状态。
 
-        生产记忆库和知识库会由常驻服务持续写入，整目录哈希无法区分
-        “守护线程写污染”和“正常业务写入”。本测试的真实断言是：
-        guard_* 表与 op_state 中 guardian.* 键保持不变。
+        生产记忆库和知识库会由常驻服务持续写入，行内容和心跳时间必然变化。
+        本测试的真实断言是：数据库完整、guard_* 表结构不变、guardian.*
+        配置键集合不变，从而区分“测试误写/架构漂移”和“正常业务写入”。
         """
         db = os.path.join(ROOT, "data", "memory.db")
         if not os.path.exists(db):
@@ -422,17 +422,20 @@ class GuardianAC(unittest.TestCase):
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("PRAGMA query_only=ON")
-            out = {}
+            out = {"integrity": conn.execute("PRAGMA integrity_check").fetchone()[0]}
             for table in ("guard_call_log", "guard_incident", "guard_action_log"):
                 try:
-                    rows = conn.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall()
+                    rows = conn.execute(
+                        "SELECT name,type,sql FROM sqlite_master "
+                        "WHERE name=? OR name LIKE ? ORDER BY name",
+                        (table, table + "%")).fetchall()
                 except sqlite3.OperationalError:
                     rows = []
                 out[table] = [tuple(row) for row in rows]
-            out["guardian_op_state"] = [
-                tuple(row)
+            out["guardian_op_state_keys"] = [
+                row[0]
                 for row in conn.execute(
-                    "SELECT * FROM op_state WHERE key LIKE 'guardian.%' ORDER BY key"
+                    "SELECT key FROM op_state WHERE key LIKE 'guardian.%' ORDER BY key"
                 ).fetchall()
             ]
             return out
