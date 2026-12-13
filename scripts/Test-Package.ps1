@@ -47,6 +47,8 @@ function Add-Ok([string]$Message) {
 $required = @(
     'VERSION',
     'README.md',
+    'LICENSE',
+    'NOTICE.md',
     'SECURITY.md',
     'CONTRIBUTING.md',
     'SUPPORT.md',
@@ -260,9 +262,12 @@ $secretPatterns = @(
 )
 $textFiles = Get-ChildItem -LiteralPath $PackageRoot -Recurse -File |
     Where-Object {
+        $relativeTextPath = $_.FullName.Substring($PackageRoot.Length + 1)
         $_.Extension.ToLowerInvariant() -in @(
             '.md','.py','.yaml','.yml','.toml','.ps1','.sh','.txt','.json','.cmd','.example'
-        ) -and $_.FullName -notmatch '\\.git\\|\\dist\\' -and $_.FullName -ne $PSCommandPath
+        ) -and $_.FullName -notmatch '\\.git\\|\\dist[^\\]*\\' -and
+            $_.FullName -ne $PSCommandPath -and
+            $relativeTextPath -ne 'scripts\Test-Package.ps1'
     }
 foreach ($file in $textFiles) {
     $text = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8

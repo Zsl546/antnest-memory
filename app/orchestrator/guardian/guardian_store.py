@@ -75,6 +75,15 @@ CREATE TABLE IF NOT EXISTS guard_action_log (
 );
 """
 
+# 同一 fingerprint 最多只能有一条活动事件。旧版本可能已经产生重复 open/ack
+# 行，因此该唯一索引不能直接写进上面的建表脚本，必须先由 create_tables()
+# 安全收口历史重复，再创建；SQLite 的部分唯一索引正好表达“只约束活动态”。
+_UNIQUE_ACTIVE_INCIDENT_DDL = """
+CREATE UNIQUE INDEX IF NOT EXISTS uq_guard_inc_active_fingerprint
+ON guard_incident(fingerprint)
+WHERE state IN ('open', 'ack');
+"""
+
 # 共享 op_state（与 hardening_store 同 schema；IF NOT EXISTS 不改动既有表）
 _OP_STATE_DDL = """
 CREATE TABLE IF NOT EXISTS op_state (
@@ -103,6 +112,18 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 def create_tables(conn: sqlite3.Connection) -> None:
     """幂等建齐 3 张守护表 + 共享 op_state；不触碰任何既有业务表。"""
     conn.executescript(GUARDIAN_SCHEMA + _OP_STATE_DDL)
+    # 先保留每个 fingerprint 最新的活动事件，把历史重复项标为 resolved，
+    # 再创建跨连接共享的唯一约束。该迁移只写 guard_incident，不删除历史行。
+    duplicates = conn.execute(
+        "SELECT fingerprint, MAX(id) AS keep_id FROM guard_incident "
+        "WHERE state IN ('open','ack') GROUP BY fingerprint HAVING COUNT(*) > 1"
+    ).fetchall()
+    for row in duplicates:
+        conn.execute(
+            "UPDATE guard_incident SET state='resolved', last_at=MAX(last_at, ?) "
+            "WHERE fingerprint=? AND state IN ('open','ack') AND id<>?",
+            (_now(None), str(row[0]), int(row[1])))
+    conn.executescript(_UNIQUE_ACTIVE_INCIDENT_DDL)
     conn.commit()
 
 
@@ -267,26 +288,44 @@ def upsert_incident(conn: sqlite3.Connection, *, kind: str, subtype: str,
              float(at) + float(suppress_window_s), int(existing["id"])))
         conn.commit()
         return int(existing["id"]), False
-    cur = conn.execute(
-        "INSERT INTO guard_incident(kind,subtype,severity,tool,fingerprint,title,"
-        "detail,first_at,last_at,occurrences,state,suppressed_until) "
-        "VALUES (?,?,?,?,?,?,?,?,?,1,'open',?)",
-        (str(kind), str(subtype), str(severity), str(tool), str(fingerprint),
-         str(title), _dumps(detail or {}), float(at), float(at),
-         float(at) + float(suppress_window_s)))
-    conn.commit()
-    return int(cur.lastrowid), True
+    try:
+        cur = conn.execute(
+            "INSERT INTO guard_incident(kind,subtype,severity,tool,fingerprint,title,"
+            "detail,first_at,last_at,occurrences,state,suppressed_until) "
+            "VALUES (?,?,?,?,?,?,?,?,?,1,'open',?)",
+            (str(kind), str(subtype), str(severity), str(tool), str(fingerprint),
+             str(title), _dumps(detail or {}), float(at), float(at),
+             float(at) + float(suppress_window_s)))
+        conn.commit()
+        return int(cur.lastrowid), True
+    except sqlite3.IntegrityError:
+        # 两个 MCP 连接可能同时“先查后插”。唯一部分索引让后到者收到
+        # IntegrityError；此时回滚并复用已存在事件，保证跨进程仍只有一条。
+        conn.rollback()
+        existing = find_incident(conn, fingerprint)
+        if existing is None:
+            raise
+        conn.execute(
+            "UPDATE guard_incident SET occurrences=occurrences+1, last_at=?, "
+            "severity=CASE WHEN ? > ? THEN ? ELSE severity END, detail=?, title=?, "
+            "state='open', suppressed_until=? WHERE id=?",
+            (float(at), SEVERITY_RANK.get(severity, 0),
+             SEVERITY_RANK.get(existing["severity"], 0), str(severity),
+             _dumps(detail or {}), str(title),
+             float(at) + float(suppress_window_s), int(existing["id"])))
+        conn.commit()
+        return int(existing["id"]), False
 
 
 # 定义说明：
-# 注释版本：2026-12-13-v1
+# 注释版本：2026-11-29-v2
 # 类型：函数 `resolve_incidents_by_fingerprint`。
-# 目的：当持续条件已恢复时，按其稳定指纹关闭所有仍处于 open/ack 的事件。
-# 输入：``conn`` 数据库连接、``fingerprint`` 稳定指纹、可选时间函数。
-# 输出：返回实际改为 resolved 的行数。
-# 副作用：更新 ``guard_incident.state`` 与 ``last_at`` 并提交事务。
-# 关键实现：一次更新同指纹全部活动行，可顺带收口历史上因旧逻辑产生的重复事件。
-# 优势：恢复动作使用数据库精确匹配，不依赖界面或人工逐条确认，也不会误关其他指纹事件。
+# 目的：解析目标标识或把临时状态收敛为最终状态
+# 输入：`conn`（sqlite3.Connection）、`fingerprint`（str）、关键字参数 `now_fn`，默认 `None`。
+# 输出：返回类型声明为 `int`。
+# 副作用：函数体直接调用 `conn.execute`、`_now`、`str`、`conn.commit`、`int`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：状态准备，然后调用或断言，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def resolve_incidents_by_fingerprint(conn: sqlite3.Connection, fingerprint: str,
                                      *, now_fn=None) -> int:
     cur = conn.execute(
@@ -473,6 +512,121 @@ def op_set(conn: sqlite3.Connection, key: str, value: Any, *, now_fn=None) -> No
         "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
         (str(key), None if value is None else str(value), _now(now_fn)))
     conn.commit()
+
+
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `get_background_lease`。
+# 目的：读取守护后台租约，供状态展示与故障诊断使用。 语言与运行环境：Python 3.11 + SQLite。 输入：共享连接。 输出：包含 owner、pid、expires_at 的字典；无租约返回空字典。 副作用：只读 op_state.guardian.background_leader。
+# 输入：`conn`（sqlite3.Connection）。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `op_get`、`json.loads`、`isinstance`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
+def get_background_lease(conn: sqlite3.Connection) -> dict:
+    """读取守护后台租约，供状态展示与故障诊断使用。
+
+    语言与运行环境：Python 3.11 + SQLite。
+    输入：共享连接。
+    输出：包含 owner、pid、expires_at 的字典；无租约返回空字典。
+    副作用：只读 op_state.guardian.background_leader。
+    """
+    raw = op_get(conn, "guardian.background_leader")
+    if not raw:
+        return {}
+    try:
+        value = json.loads(raw)
+        return value if isinstance(value, dict) else {}
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return {}
+
+
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `acquire_background_lease`。
+# 目的：原子获取或续租唯一后台守护租约。 多个 Codex bridge 各自拥有 MCP 进程，因此不能用进程内锁保证单实例。 ``BEGIN IMMEDIATE`` 让 SQLite 在写入前取得保留锁，随后在同一条读改写 事务中比较 owner/过期时间；只有租约空闲、已过期或本来属于自己时才续租。 输入：连接、稳定 owner（进程+对象标识）、租约秒数、P
+# 输入：`conn`（sqlite3.Connection）、`owner`（str）、关键字参数 `ttl_s`（float），默认 `30.0`、关键字参数 `pid`（int），默认 `0`、关键字参数 `now_fn`，默认 `None`。
+# 输出：返回类型声明为 `bool`。
+# 副作用：函数体直接调用 `_now`、`str`、`conn.execute`、`get_background_lease`、`float`、`existing.get`、`conn.rollback`、`int` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
+def acquire_background_lease(conn: sqlite3.Connection, owner: str, *,
+                             ttl_s: float = 30.0, pid: int = 0,
+                             now_fn=None) -> bool:
+    """原子获取或续租唯一后台守护租约。
+
+    多个 Codex bridge 各自拥有 MCP 进程，因此不能用进程内锁保证单实例。
+    ``BEGIN IMMEDIATE`` 让 SQLite 在写入前取得保留锁，随后在同一条读改写
+    事务中比较 owner/过期时间；只有租约空闲、已过期或本来属于自己时才续租。
+
+    输入：连接、稳定 owner（进程+对象标识）、租约秒数、PID 和时钟。
+    输出：当前 owner 是否持有后台执行权。
+    副作用：写 op_state；不写任何 guard_* 或业务表。
+    """
+    at = _now(now_fn)
+    payload_owner = str(owner)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = get_background_lease(conn)
+        expires_at = float(existing.get("expires_at", 0) or 0)
+        current_owner = str(existing.get("owner", "") or "")
+        if current_owner and current_owner != payload_owner and at <= expires_at:
+            conn.rollback()
+            return False
+        payload = {
+            "owner": payload_owner,
+            "pid": int(pid or 0),
+            "expires_at": at + float(ttl_s),
+            "heartbeat_at": at,
+        }
+        conn.execute(
+            "INSERT INTO op_state(key,value,updated_at) VALUES (?,?,?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value, "
+            "updated_at=excluded.updated_at",
+            ("guardian.background_leader",
+             json.dumps(payload, ensure_ascii=False, sort_keys=True), at))
+        conn.commit()
+        return True
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        return False
+
+
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `release_background_lease`。
+# 目的：仅当 owner 匹配时释放后台租约，避免退出会话误删新主实例的租约。
+# 输入：`conn`（sqlite3.Connection）、`owner`（str）、关键字参数 `now_fn`，默认 `None`。
+# 输出：返回类型声明为 `bool`。
+# 副作用：函数体直接调用 `_now`、`conn.execute`、`get_background_lease`、`str`、`existing.get`、`conn.rollback`、`json.dumps`、`conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
+def release_background_lease(conn: sqlite3.Connection, owner: str, *,
+                             now_fn=None) -> bool:
+    """仅当 owner 匹配时释放后台租约，避免退出会话误删新主实例的租约。"""
+    at = _now(now_fn)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = get_background_lease(conn)
+        if str(existing.get("owner", "") or "") != str(owner):
+            conn.rollback()
+            return False
+        conn.execute(
+            "UPDATE op_state SET value=?, updated_at=? "
+            "WHERE key='guardian.background_leader'",
+            (json.dumps({"owner": "", "pid": 0, "expires_at": 0,
+                         "heartbeat_at": at}, ensure_ascii=False, sort_keys=True), at))
+        conn.commit()
+        return True
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        return False
 
 
 # 定义说明：

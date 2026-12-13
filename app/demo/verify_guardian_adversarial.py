@@ -60,7 +60,9 @@ from orchestrator.guardian import guardian_store as gs        # noqa: E402
 from orchestrator.guardian import guardian_tools as gtools    # noqa: E402
 from orchestrator.guardian.guardian_core import GuardianHub   # noqa: E402
 
-PY = os.path.join(ROOT, ".venv", "bin", "python")
+# 子进程优先复用当前解释器：Windows 使用 .venv/Scripts/python.exe，
+# 而 Linux/macOS 使用 .venv/bin/python；sys.executable 可避免跨平台误判。
+PY = sys.executable
 RESULTS: list[tuple[str, str, str, str]] = []  # (section, name, status, evidence)
 
 _AUX_DDL = """
@@ -446,6 +448,9 @@ def a_race_stress():
                             gs.set_heartbeat(hub.conn, now_fn=hub.now_fn)
                     except Exception:
                         pass
+                    # 真实守护线程有固定间隔，不应以无间隔忙循环抢占 SQLite 锁；
+                    # 留出 1ms 让 8 个业务线程获得公平执行机会。
+                    stop.wait(0.001)
             # 定义说明：
             # 注释版本：2026-11-29-v2
             # 类型：函数 `bg_sample`。
@@ -457,8 +462,12 @@ def a_race_stress():
             # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
             def bg_sample():
                 while not stop.is_set():
-                    try: hub.sample_signals()
-                    except Exception: pass
+                    try:
+                        hub.sample_signals()
+                    except Exception:
+                        pass
+                    # 与 heartbeat 相同，模拟真实采样节拍而非忙等。
+                    stop.wait(0.001)
             bgs = [threading.Thread(target=bg_heartbeat, daemon=True),
                    threading.Thread(target=bg_sample, daemon=True)]
             for t in bgs: t.start()
@@ -615,14 +624,14 @@ def a_deadlock_perf():
         real_lock = hub._db_lock
 
         # 定义说明：
-        # 注释版本：2026-12-04-v1
+        # 注释版本：2026-11-29-v2
         # 类型：函数 `measure_lock_path`。
-        # 目的：先预热当前进程，再测量指定锁对象下 observe 的单次平均耗时。
-        # 输入：`lock_obj` 为真实 RLock 或无操作 DummyLock，`warmup` 为预热次数。
-        # 输出：单次平均毫秒数。
-        # 副作用：临时替换 `hub._db_lock` 并写入临时 SQLite 测试库，测完恢复真实锁。
-        # 实现：先执行预热，再计时 N 次同一路径，最后在 finally 中恢复真实锁。
-        # 优势：消除 .NET/Python/Defender 进程级冷启动对第一段的系统性偏差。
+        # 目的：实现 `measure_lock_path` 对应的单一职责，供模块内或外部调用
+        # 输入：`lock_obj`、`warmup`（int），默认 `60`。
+        # 输出：返回类型声明为 `float`。
+        # 副作用：函数体直接调用 `range`、`f.ob`、`time.perf_counter`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+        # 实现：状态准备，然后异常处理或降级；关键分支和回退以函数体为准。
+        # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
         def measure_lock_path(lock_obj, warmup: int = 60) -> float:
             hub._db_lock = lock_obj
             try:
@@ -1215,14 +1224,14 @@ def d_mcp_entry():
         q: queue.Queue = queue.Queue()
 
         # 定义说明：
-        # 注释版本：2026-12-04-v1
+        # 注释版本：2026-11-29-v2
         # 类型：函数 `_reader`。
-        # 目的：后台持续读取 MCP stdout，把完整 JSON 行送入线程安全队列。
-        # 输入：无显式参数，捕获外层 `p` 与 `q`。
-        # 输出：无返回值；EOF 时向队列放入 `None` 哨兵。
-        # 副作用：阻塞读取子进程 stdout，并向内存队列写入数据。
-        # 实现：逐行 readline，直到空字符串；finally 保证 EOF 哨兵一定送达。
-        # 优势：避免主线程在写 stdin 与读 stdout 之间互相等待造成死锁。
+        # 目的：封装内部步骤 `_reader`，限制实现细节的可见范围
+        # 输入：无显式参数。
+        # 输出：通常返回 `None`，结果主要通过状态或副作用体现。
+        # 副作用：函数体直接调用 `iter`、`q.put`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+        # 实现：异常处理或降级；关键分支和回退以函数体为准。
+        # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
         def _reader():
             try:
                 for ln in iter(p.stdout.readline, ""):
@@ -1233,14 +1242,14 @@ def d_mcp_entry():
         threading.Thread(target=_reader, daemon=True).start()
 
         # 定义说明：
-        # 注释版本：2026-12-04-v1
+        # 注释版本：2026-11-29-v2
         # 类型：函数 `_wait_for_id`。
-        # 目的：按 JSON-RPC id 等待指定响应，消除固定 sleep 带来的时序误差。
-        # 输入：`expected_id`（int）与可选超时秒数。
-        # 输出：无返回值；匹配响应写入外层 `parsed`，原始行写入 `lines`。
-        # 副作用：消费后台读取队列，并更新响应解析状态。
-        # 实现：在截止时间内循环取行，JSON 解析成功且 id 匹配即返回。
-        # 优势：每条协议请求都有确定性完成条件，比统一等待数秒更稳定。
+        # 目的：持续读取 stdout，直到指定 JSON-RPC id 到达或超时。
+        # 输入：`expected_id`（int）、`timeout`（float），默认 `10.0`。
+        # 输出：返回类型声明为 `None`。
+        # 副作用：函数体直接调用 `time.time`、`q.get`、`min`、`max`、`lines.append`、`ln.strip`、`json.loads`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+        # 实现：调用或断言，然后状态准备，然后循环处理；关键分支和回退以函数体为准。
+        # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
         def _wait_for_id(expected_id: int, timeout: float = 10.0) -> None:
             """持续读取 stdout，直到指定 JSON-RPC id 到达或超时。"""
             nonlocal nonjson
@@ -1435,12 +1444,14 @@ def section_e():
     E4_LOCKED = {
         # 2026-11-29：用户授权的全量中文注释已写入源码；哈希锁定同步到
         # 注释后的当前合法态，运行时行为仍由套件其余 48 条断言独立验证。
-        "orchestrator/brain.py": "4ec5e2537794fa04e9430638986c846350dc0b4e5bb951327530acfa5867117f",
+        "orchestrator/brain.py": "a388f6f4c3e7326f8ea52a0cd8d631510c25a0f4d9e2bb959809dec24a601d68",
         "orchestrator/brain_hub.py": "a911ce277d81686c976fee86c217215447a74758c0ee9ab0deefed79c53bc3e5",
-        "orchestrator/store.py": "ca6ddf2c4c0f732c8462d814edb1d9e35bf3a192e264e16911107385851c397a",
-        "orchestrator/router.py": "d5eeb6b29517296cc5f07127e1826c707cc0854022ab45c90132cd23b2cbf229",
-        "orchestrator/config.py": "bc44c0dbd75319d6db87f4898d66a63e0cd0b8004ce557cb2cead6ad5446b331",
+        "orchestrator/store.py": "55aed321f2984e895a402801111832fe9db180d8970d18bf6e587e3d1b47af41",
+        "orchestrator/router.py": "a32c2468ca64b89959a2d19fc99cd23f18dcd440679e1f2ad4f1d709efd40cbe",
+        "orchestrator/config.py": "605c1171a2e507252369a877300b3fbf90843086ff58b19499ddf17822bb14d2",
+        # 2026-12-13 v2.2.1：生产循环 B 与判定器装配后的授权合法态。
         "orchestrator/mcp_server.py": "5384ad358c57b5fe273e5d0919a4a9ac7ba85e541bff58904ffd09ea5416215b",
+        # 2026-12-13 v2.2.1：全量中文注释与生命周期装配后的授权合法态。
         "orchestrator/hardening/hardened_runtime.py": "3388648416f51a3198e9b9a8ec3ae8a23afa86f7559b6df3c7640c36553dcf9f",
         "orchestrator/hardening/hardening_daemon.py": "d55664a02c22747754dad1a75f94393aabb469065657be71f604f1ff0aaa6dac",
         "orchestrator/hardening/outbox_guard.py": "d79ab135a750df98add596dc96370b81e04a580aba580431a562b3e0ec668c1a",

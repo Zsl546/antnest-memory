@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from pathlib import Path
 
 # 资料库 CLI 路径；允许宿主用 NEURO_SPACE_API 覆盖（换机/换安装目录时只改环境变量）。
 _DEFAULT_SPACE_API = os.environ.get("NEURO_SPACE_API", "")
@@ -44,7 +45,39 @@ _DEFAULT_SPACE_API = os.environ.get("NEURO_SPACE_API", "")
 # 实现：返回结果；关键分支和回退以函数体为准。
 # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def space_api_path() -> str:
-    return os.getenv("NEURO_SPACE_API", _DEFAULT_SPACE_API)
+    """解析 WorkBuddy 资料库 CLI，避免把某一台电脑的用户目录写入发行版。
+
+    优先级：
+      1. 调用时显式设置的 `NEURO_SPACE_API`；
+      2. 模块加载时已有的同名环境变量；
+      3. `%LOCALAPPDATA%` 下 WorkBuddy 的标准安装位置。
+
+    返回值可能为空串；调用方会据此判定宿主后端不可用并走既有降级路径。
+    这里只检查文件是否存在，不读取 CLI 内容，也不接触任何会话凭据。
+    """
+    configured = os.getenv("NEURO_SPACE_API", "").strip()
+    if configured:
+        return configured
+    if _DEFAULT_SPACE_API:
+        return _DEFAULT_SPACE_API
+    local_app_data = os.getenv("LOCALAPPDATA", "").strip()
+    if local_app_data:
+        candidate = (
+            Path(local_app_data)
+            / "Programs"
+            / "WorkBuddy"
+            / "resources"
+            / "app.asar.unpacked"
+            / "resources"
+            / "plugins"
+            / "workbuddy-builtin"
+            / "skills"
+            / "library"
+            / "space_api.py"
+        )
+        if candidate.is_file():
+            return str(candidate)
+    return ""
 
 
 # 定义说明：

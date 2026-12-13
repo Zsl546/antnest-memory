@@ -1406,9 +1406,15 @@ class GuardianAC(unittest.TestCase):
         base = threading.active_count()
         self.install()
         threads = dict(self.hub._threads)
-        self.assertEqual(len(threads), 4)
+        # 2026-12-13 起后台线程统一收敛为一个 coordinator；heartbeat、探活、
+        # 锁探测和采样由 coordinator 按节拍择机执行，跨 MCP 再用数据库租约
+        # 保证只有一个主实例。这里验证物理线程不累积，逻辑任务仍完整上报。
+        self.assertEqual(len(threads), 1)
+        self.assertIn("coordinator", threads)
         self.assertTrue(all(t.daemon and t.is_alive() for t in threads.values()))
-        self.assertGreaterEqual(threading.active_count(), base + 4)
+        logical = self.hub._threads_status()
+        self.assertTrue(logical["coordinator"])
+        self.assertGreaterEqual(threading.active_count(), base + 1)
         rt.uninstall()
         self.assertTrue(self.hub._stop.is_set())
         self.assertFalse(any(t.is_alive() for t in threads.values()))

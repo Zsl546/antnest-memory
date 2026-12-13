@@ -24,6 +24,9 @@ secrets/
 
 # Build and test artifacts
 dist/
+dist-*/
+*.egg-info/
+app/demo/.verify_*_results.json
 coverage/
 *.log
 *.tmp

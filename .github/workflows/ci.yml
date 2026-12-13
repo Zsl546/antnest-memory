@@ -25,15 +25,29 @@ concurrency:
 jobs:
   windows-validate:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
+          cache: pip
+      - name: Install package and audit tooling
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ./app
+          python -m pip install pip-audit
+          python -m pip check
       - name: Validate branding and repository layout
         shell: pwsh
         run: ./scripts/Test-Branding.ps1
-      - name: Validate package
+      - name: Run core offline regression
         shell: pwsh
-        run: ./scripts/Test-Package.ps1
+        run: ./scripts/Test-CoreRegression.ps1 -PythonExe (Get-Command python).Source
+      - name: Audit Python dependencies
+        shell: pwsh
+        run: ./scripts/Audit-Dependencies.ps1 -PythonExe (Get-Command python).Source
+      - name: Validate clean release package
+        shell: pwsh
+        run: ./scripts/Test-CleanPackage.ps1 -PythonExe (Get-Command python).Source

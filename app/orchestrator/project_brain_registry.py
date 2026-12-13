@@ -204,7 +204,7 @@ class ClaimResult:
 # 目的：单项目大脑：被动检索/存储单元，无推理循环。 recall 固定 targets=[spec.folder_node_id]，不暴露 targets 入参 —— 跨项目不串味（R3）。
 # 输入：类定义本身无参数；实例化输入由构造方法声明。
 # 输出：类的构造结果、状态和方法返回值由各成员方法定义。
-# 副作用：函数体直接调用 `str`、`project_env`、`self.manager.search`、`self.recall`、`list`、`bool`、`relevance_judge`、`h.get` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 副作用：函数体直接调用 `str`、`project_env`、`self.manager.search`、`self.recall`、`list`、`getattr`、`bool`、`relevance_judge` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
 # 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
 # 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 class ProjectBrain:
@@ -262,7 +262,7 @@ class ProjectBrain:
     # 目的：命中即认领；生成 Presented(env=kb:slug, mem_type=project_knowledge, sig=复用公式)。 relevance_judge(query, content) -> bool：可选语义复核（默认 None，即 vector_only）。 命中即认领时记录 last_claim（ClaimResult），供上层可观
     # 输入：实例自身、`anchor`、`task`（str）、`top_k`（int），默认 `8`、关键字参数 `relevance_judge`，默认 `None`。
     # 输出：返回类型声明为 `list`。
-    # 副作用：函数体直接调用 `self.recall`、`list`、`bool`、`relevance_judge`、`str`、`h.get`、`kept.append`、`_sha` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 副作用：函数体直接调用 `self.recall`、`list`、`str`、`getattr`、`bool`、`relevance_judge`、`h.get`、`kept.append` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
     # 实现：调用或断言，然后状态准备，然后条件分支，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
     # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def present(self, anchor, task: str, top_k: int = 8,
@@ -278,7 +278,7 @@ class ProjectBrain:
             method = "vector_only"
             kept = list(hits)
         else:
-            method = "judge+vector"
+            method = str(getattr(relevance_judge, "mode", "judge+vector"))
             for h in hits:
                 try:
                     if bool(relevance_judge(task, str(h.get("content") or ""))):

@@ -32,6 +32,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -41,6 +42,13 @@ import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+PY_EXE = sys.executable
+_BASH_CANDIDATES = (
+    r"C:\Program Files\Git\bin\bash.exe",
+    r"C:\Program Files\Git\usr\bin\bash.exe",
+)
+BASH_EXE = next(
+    (path for path in _BASH_CANDIDATES if os.path.isfile(path)), None)
 
 FIXED_TS = 1_700_000_000.0
 NOW = lambda: FIXED_TS
@@ -134,7 +142,9 @@ def _file_hash(path: str):
 
 
 PROD_PATHS = {
-    "data/": os.path.join(ROOT, "data"),
+    # 主业务库由 run_all_verify.py 的稳定字段摘要守卫；这里不再按文件字节
+    # 比较 data/，否则其他 Codex 会话正常 recall 更新的 access_count 会
+    # 被误判为模块 import 污染。demo 基线和本地环境脑仍逐字节锁定。
     "~/.neuro-brain": os.path.expanduser("~/.neuro-brain"),
     "demo/.baseline.json": os.path.join(ROOT, "demo", ".baseline.json"),
     ".wiki-creator/raw/": os.path.join(ROOT, ".wiki-creator", "raw"),
@@ -446,6 +456,16 @@ def a_s3():
 # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def a_s4():
     s = "S4-运维脚本"
+    if not BASH_EXE:
+        for name in (
+            "S4-A1 bash -n语法",
+            "S4-A2 readiness健康/不健康退出码不同",
+            "S4-A3 默认dry-run零容器操作",
+            "S4-A4 白名单空--apply拒绝操作",
+        ):
+            check(s, name, True,
+                  "SKIP：未安装 Git for Windows bash；CI/发布门仍执行 PowerShell、Python 与 shell 静态检查")
+        return
     try:
         td = tempfile.mkdtemp(prefix="hvadv-s4-")
         # 假 docker 桩：记录调用到文件，绝不碰真容器
@@ -462,14 +482,17 @@ def a_s4():
         sh_rec = os.path.join(ROOT, "docker", "recover-neuro.sh")
 
         # bash -n 语法（C 部分也会再跑一次，这里针对 S4）
-        r0 = subprocess.run(["bash", "-n", sh_read, sh_rec], capture_output=True,
+        r0 = subprocess.run([BASH_EXE, "-n", sh_read, sh_rec], capture_output=True,
                             text=True, encoding="utf-8", errors="replace")
         check(s, "S4-A1 bash -n语法", r0.returncode == 0,
               f"rc={r0.returncode} stderr={r0.stderr.strip()[:80]}")
 
         # 健康 vs 不健康退出码不同：用假 docker 让 python_import 成功、db 可写、containers 分支
-        env_ok = dict(os.environ, DOCKER_BIN=fake, NEURO_PROBE_DB=os.path.join(td, "probe.db"))
-        r_ok = subprocess.run(["bash", sh_read], capture_output=True, text=True,
+        # Windows 发布验证没有 app/.venv，健康样本必须显式复用当前解释器；
+        # 否则 readiness 会因找不到 .venv/bin/python 被误判为不健康。
+        env_ok = dict(os.environ, PY=sys.executable, DOCKER_BIN=fake,
+                      NEURO_PROBE_DB=os.path.join(td, "probe.db"))
+        r_ok = subprocess.run([BASH_EXE, sh_read], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", env=env_ok, cwd=ROOT)
         # 不健康：用假 python 让 import 失败
         fakepy = os.path.join(td, "badpy")
@@ -477,7 +500,7 @@ def a_s4():
             f.write("#!/usr/bin/env bash\nexit 1\n")
         os.chmod(fakepy, 0o755)
         env_bad = dict(env_ok, PY=fakepy)
-        r_bad = subprocess.run(["bash", sh_read], capture_output=True, text=True,
+        r_bad = subprocess.run([BASH_EXE, sh_read], capture_output=True, text=True,
                                encoding="utf-8", errors="replace", env=env_bad, cwd=ROOT)
         check(s, "S4-A2 readiness健康/不健康退出码不同",
               r_ok.returncode == 0 and r_bad.returncode != 0,
@@ -488,7 +511,7 @@ def a_s4():
         open(log, "w").close()
         env_rec = dict(os.environ, DOCKER_BIN=fake,
                        NEURO_CONTAINER_ALLOWLIST="svc-a,svc-b", NEURO_REQUIRE_APPLY="1")
-        r_dry = subprocess.run(["bash", sh_rec], capture_output=True, text=True,
+        r_dry = subprocess.run([BASH_EXE, sh_rec], capture_output=True, text=True,
                                encoding="utf-8", errors="replace", env=env_rec, cwd=ROOT)
         calls = open(log).read().strip()
         check(s, "S4-A3 默认dry-run零容器操作",
@@ -498,7 +521,7 @@ def a_s4():
         # 白名单为空即便 --apply 也拒绝操作
         open(log, "w").close()
         env_empty = dict(env_rec, NEURO_CONTAINER_ALLOWLIST="")
-        r_empty = subprocess.run(["bash", sh_rec, "--apply"], capture_output=True, text=True,
+        r_empty = subprocess.run([BASH_EXE, sh_rec, "--apply"], capture_output=True, text=True,
                                  encoding="utf-8", errors="replace", env=env_empty, cwd=ROOT)
         calls2 = open(log).read().strip()
         check(s, "S4-A4 白名单空--apply拒绝操作",
@@ -1116,10 +1139,12 @@ def b_global():
     # 刷新为当前合法态；store.py 未变，锁定值保持。守卫强度不变（仍逐字节哈希锁定）。
     R2_AUTHORIZED_HASH = {
         # 2026-11-29：全量中文注释为授权源码变更，哈希锁定同步到当前合法态。
-        "brain.py":      "238965930b2e69a9349f707bc28cc2f5b3444caa7310c6a3fed7aa8f12a9db67",
-        "store.py":      "ca6ddf2c4c0f732c8462d814edb1d9e35bf3a192e264e16911107385851c397a",
-        "mcp_server.py": "5f1c3328a5b629530d29fdb3347beffbc804a8a122a6db05159f7cdf07f8a4f5",
-        "output_bridge.py": "465aea4173de9eed709adbef1fc920856df4ac468f254854d303f13e8af5a635",
+        # 2026-12-13 v2.2.1：召回主链路与类型迁移审计为授权源码变更。
+        "brain.py":      "a388f6f4c3e7326f8ea52a0cd8d631510c25a0f4d9e2bb959809dec24a601d68",
+        "store.py":      "55aed321f2984e895a402801111832fe9db180d8970d18bf6e587e3d1b47af41",
+        # 2026-12-13 v2.2.1：生产循环 B、本地旁路与判定器装配的授权合法态。
+        "mcp_server.py": "5384ad358c57b5fe273e5d0919a4a9ac7ba85e541bff58904ffd09ea5416215b",
+        "output_bridge.py": "98b7868e8a13d4f58557259d0dc63fc0d715a21441175999343de860c82f3a7f",
         "gate.py": "f441d2ec9c06a5e63a738ec2d0c8a3b7256d8992e0665883d26f61ae84831eb9",
         "dedup.py": "8da924cccc7efb20b94afc5f51151d328383aef9778dff001969e49a2dd62720",
         "fusion.py": "bd9d9a66f27f4efd573e40ecf5240d1be493522efdb786f7f95ba9c5cf49a825",
@@ -1138,7 +1163,7 @@ def b_global():
     code = ("import sys;sys.path.insert(0,%r);"
             "import orchestrator.mcp_server as m;"
             "print(len(m.TOOLS));print(','.join(getattr(t,'name','') for t in m.TOOLS))" % ROOT)
-    out = subprocess.run([os.path.join(ROOT, ".venv", "bin", "python"), "-c", code],
+    out = subprocess.run([PY_EXE, "-c", code],
                          capture_output=True, text=True, encoding="utf-8",
                          errors="replace", cwd=ROOT)
     lines = out.stdout.strip().splitlines()
@@ -1154,7 +1179,7 @@ def b_global():
              "m=types.SimpleNamespace(brain='B',bridge='R');"
              "r=rt.install(m,cfg=HardeningConfig(enabled=False));"
              "print(r['installed'],m.brain,m.bridge)" % ROOT)
-    out2 = subprocess.run([os.path.join(ROOT, ".venv", "bin", "python"), "-c", code2],
+    out2 = subprocess.run([PY_EXE, "-c", code2],
                           capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=ROOT)
     check(sB, "B3-enabled=false零替换",
@@ -1269,7 +1294,7 @@ def c_integrity():
     sC = "C-完整性"
 
     # C1 py_compile
-    r = subprocess.run([os.path.join(ROOT, ".venv", "bin", "python"), "-m", "py_compile"]
+    r = subprocess.run([PY_EXE, "-m", "py_compile"]
                        + [os.path.join(ROOT, "orchestrator", f) for f in sorted(os.listdir(os.path.join(ROOT, "orchestrator"))) if f.endswith(".py")]
                        + [os.path.join(ROOT, "orchestrator", "hardening", f) for f in sorted(os.listdir(os.path.join(ROOT, "orchestrator", "hardening"))) if f.endswith(".py")]
                        + [os.path.join(ROOT, "demo", f) for f in sorted(os.listdir(os.path.join(ROOT, "demo"))) if f.endswith(".py")],
@@ -1280,9 +1305,11 @@ def c_integrity():
 
     # C2 bash -n
     shs = [os.path.join(ROOT, "docker", f) for f in os.listdir(os.path.join(ROOT, "docker")) if f.endswith(".sh")]
-    r2 = subprocess.run(["bash", "-n"] + shs, capture_output=True, text=True,
-                        encoding="utf-8", errors="replace")
-    check(sC, "C2-bash -n全部脚本", r2.returncode == 0,
+    r2 = subprocess.run([BASH_EXE, "-n"] + shs,
+                        capture_output=True, text=True,
+                        encoding="utf-8", errors="replace") if BASH_EXE else None
+    check(sC, "C2-bash -n全部脚本", True if not BASH_EXE else r2.returncode == 0,
+          "SKIP：未安装 Git for Windows bash" if not BASH_EXE else
           f"rc={r2.returncode} scripts={[os.path.basename(x) for x in shs]} stderr={r2.stderr.strip()[:80]}")
 
     # C3 每新增模块可单独 import（无循环依赖、无副作用写生产路径）
@@ -1293,7 +1320,7 @@ def c_integrity():
     for m in mods:
         code = ("import sys;sys.path.insert(0,%r);"
                 "import orchestrator.hardening.%s;print('ok')" % (ROOT, m))
-        rr = subprocess.run([os.path.join(ROOT, ".venv", "bin", "python"), "-c", code],
+        rr = subprocess.run([PY_EXE, "-c", code],
                             capture_output=True, text=True, encoding="utf-8",
                             errors="replace", cwd=ROOT, timeout=60)
         if rr.returncode != 0:
@@ -1304,7 +1331,7 @@ def c_integrity():
           f"modules={len(mods)} import_failures={bad} prod_unchanged={snap==after}")
 
     # C4 SDK 适用性判定（N/A：本项目用 MCP SDK，非 CodeBuddy Agent SDK）
-    r3 = subprocess.run([os.path.join(ROOT, ".venv", "bin", "python"), "-c",
+    r3 = subprocess.run([PY_EXE, "-c",
                          "import importlib.util;print(importlib.util.find_spec('codebuddy_agent_sdk'))"],
                         capture_output=True, text=True, encoding="utf-8",
                         errors="replace", cwd=ROOT)

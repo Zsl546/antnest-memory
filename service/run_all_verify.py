@@ -90,10 +90,22 @@ def db_guard() -> tuple[bool, str]:
         c.close()
     except Exception as e:                     # noqa: BLE001
         return False, f"读取失败 {e}"
+    # 以“关键表不能消失”替代写死总表数。FTS5 会生成若干内部影子表，
+    # 合法增量迁移（如 type_reclass_log）也不应让回归误报；缺失任一关键表
+    # 或完整性失败仍然阻断。
+    required_tables = {
+        "memories", "access_log", "supersede_log", "outbox", "op_state",
+        "memories_fts", "memories_fts_trigram", "ingest_provenance",
+        "kb_provenance", "kb_staging", "cortex_event_log", "judge_audit_log",
+        "mem_feedback", "review_queue_archive", "provenance_gc_log",
+        "stale_candidate", "lifecycle_review", "tombstone", "type_reclass_log",
+        "guard_call_log", "guard_incident", "guard_action_log",
+    }
+    missing = sorted(required_tables.difference(tabs))
     has_prov = "ingest_provenance" in tabs
     sha_ok = BASE_MEM_SHA is None or mem_sha == BASE_MEM_SHA
-    ok = (len(tabs) == 25 and integ == "ok" and has_prov and biz >= 182 and sha_ok)
-    return ok, (f"tables={len(tabs)} integrity={integ} "
+    ok = (not missing and integ == "ok" and has_prov and biz >= 182 and sha_ok)
+    return ok, (f"tables={len(tabs)} missing={','.join(missing) or '-'} integrity={integ} "
                 f"biz_mem={biz} mem_sha_same={sha_ok} "
                 f"prov={'yes' if has_prov else 'NO'}")
 

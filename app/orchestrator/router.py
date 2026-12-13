@@ -16,20 +16,60 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.request
 
 from .config import Config
 
 
-# 关键词 → 记忆类型（规则分类只用于路由，不用于语义理解，符合确定性边界）
-TYPE_HINTS = {
-    "decision": ("决定", "选择", "采用", "决策", "decided", "chose"),
-    "preference": ("喜欢", "偏好", "倾向于", "prefer", "like", "always"),
-    "skill": ("技能", "学会", "方法", "步骤", "how to", "workflow"),
-    "entity": ("是", "位于", "属于", "works at", "located in"),
-    "temporal": ("去年", "上周", "202", "六月", "last", "yesterday"),
-    "summary": ("总结", "摘要", "总之", "summary", "tldr"),
-    "feedback": ("不要", "别再", "纠正", "wrong", "instead"),
+# 规则分类只用于确定性路由。每条规则有权重，最终取最高分；同分时按
+# ``TYPE_PRIORITY`` 选择更具体的类型，避免 fact 成为所有内容的兜底垃圾桶。
+# 正则使用 IGNORECASE，既覆盖中文也覆盖常见英文工作流词汇。
+TYPE_RULES: dict[str, tuple[tuple[int, str], ...]] = {
+    "feedback": (
+        (5, r"^(不要|别再|禁止|不允许|不得|务必|请勿)"),
+        (5, r"(用户|屋主|以后|从现在起|所有任务|所有第一方源码|长期要求)"
+            r".{0,24}(必须|不要|不得|一律|都)"),
+        (3, r"(纠正|改为|而不是|错误做法|不允许再次|重复发生|踩坑)"),
+    ),
+    "decision": (
+        (5, r"(决定|决策|最终选择|正式名|确定为|定为|采用|选用)"),
+        (2, r"(方案|路线|版本|命名|契约).{0,12}(确定|固定|统一)"),
+        (2, r"(必须|应当|需要).{0,12}(遵循|跟随|保持一致|停止|关闭)"),
+        (4, r"(后续|今后|应当|应).{0,12}(改为|采用|迁移|停止|保留|切换)"),
+    ),
+    "preference": (
+        (4, r"(喜欢|偏好|倾向于|优先选择|更愿意|更喜欢)"),
+        (3, r"(用户|我|我们|屋主).{0,12}(希望|倾向|习惯|默认|优先)"),
+    ),
+    "summary": (
+        (5, r"(总结|摘要|总之|汇总|结论是|tldr|summary)"),
+    ),
+    "entity": (
+        (4, r"[\u4e00-\u9fffA-Za-z0-9_.-]{2,30}(位于|属于|隶属于|就职于)"),
+        (3, r"(人物|角色|实体|公司|组织|项目).{0,8}(是|名为|叫作|位于|属于)"),
+    ),
+    "temporal": (
+        (4, r"(时间|日期|截止|截至|有效期|开始于|结束于).{0,16}"
+            r"(20\d{2}|昨天|今天|明天|上周|下周|去年|今年)"),
+        (3, r"^(在|于)?\s*(20\d{2}年|昨天|今天|明天|上周|下周)"),
+        (2, r"20\d{2}[-年]\d{1,2}[-月]\d{1,2}日?"),
+    ),
+    "skill": (
+        (4, r"(步骤|流程|工作流|操作指南|如何|怎么做|命令|安装步骤)"),
+        (2, r"(配置|实现|调用|部署|验证|修复).{0,8}(方法|方式|步骤)"),
+    ),
+}
+
+TYPE_PRIORITY = {
+    "feedback": 8,
+    "decision": 7,
+    "preference": 6,
+    "summary": 5,
+    "entity": 4,
+    "temporal": 3,
+    "skill": 2,
+    "fact": 1,
 }
 
 
@@ -43,11 +83,65 @@ TYPE_HINTS = {
 # 实现：状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
 # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def classify_type(content: str) -> str:
-    c = content.lower()
-    for t, kws in TYPE_HINTS.items():
-        if any(k in c for k in kws):
-            return t
-    return "fact"
+    """按加权规则返回单一记忆类型。
+
+    输入：待分类正文。
+    输出：八类之一；无规则命中时为 fact。
+    副作用：纯计算。
+    实现：调用带置信度的分类函数并丢弃诊断字段，保持既有调用契约不变。
+    """
+    return classify_type_with_confidence(content)["type"]
+
+
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `classify_type_with_confidence`。
+# 目的：返回分类结果、置信度和命中依据。 语言与运行环境：Python 3.11 标准库。 命名格式：返回字典字段使用 snake_case。 文件目的：让迁移脚本和测试能区分“强规则命中”和“仅靠默认事实兜底”。 主要实现逻辑：对每种类型累计命中权重，取最高分；同分按业务优先级裁决。 方案优势：相比按字典顺序短路，多个弱信号可以共同支持一个类型， 同时强规则（禁止
+# 输入：`content`（str）。
+# 输出：返回类型声明为 `dict`。
+# 副作用：函数体直接调用 `str`、`TYPE_RULES.items`、`re.search`、`matched.append`、`len`、`max`、`scores.get`、`scores.items` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
+def classify_type_with_confidence(content: str) -> dict:
+    """返回分类结果、置信度和命中依据。
+
+    语言与运行环境：Python 3.11 标准库。
+    命名格式：返回字典字段使用 snake_case。
+    文件目的：让迁移脚本和测试能区分“强规则命中”和“仅靠默认事实兜底”。
+    主要实现逻辑：对每种类型累计命中权重，取最高分；同分按业务优先级裁决。
+    方案优势：相比按字典顺序短路，多个弱信号可以共同支持一个类型，
+    同时强规则（禁止、决定、总结）不会被后续常见词覆盖。
+    输入：正文文本。
+    输出：``type``、``confidence``、``matched_rules`` 和 ``scores``。
+    副作用：无。
+    """
+    text = str(content or "")
+    scores = {name: 0 for name in TYPE_PRIORITY}
+    matched: list[str] = []
+    for mem_type, rules in TYPE_RULES.items():
+        for weight, pattern in rules:
+            if re.search(pattern, text, flags=re.IGNORECASE):
+                scores[mem_type] += weight
+                matched.append(f"{mem_type}:{pattern}")
+    # 长文中出现“截至某日”通常只是事实的上下文，不等于整条记忆是时间型。
+    # 对时间类型做一个与长度相关的降权，短通知仍可正常分类为 temporal。
+    if len(text) > 160:
+        scores["temporal"] = max(0, scores["temporal"] - 3)
+    winner = max(
+        TYPE_PRIORITY,
+        key=lambda name: (scores.get(name, 0), TYPE_PRIORITY[name]))
+    if scores.get(winner, 0) <= 0:
+        winner = "fact"
+    top = scores.get(winner, 0)
+    second = max((v for k, v in scores.items() if k != winner), default=0)
+    confidence = 0.5 if winner == "fact" else min(
+        1.0, 0.55 + top / 20.0 + max(0, top - second) / 20.0)
+    return {
+        "type": winner,
+        "confidence": round(confidence, 4),
+        "matched_rules": matched,
+        "scores": scores,
+    }
 
 
 # 定义说明：

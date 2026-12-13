@@ -59,6 +59,18 @@ CREATE TABLE IF NOT EXISTS supersede_log (
     at        REAL NOT NULL
 );
 
+-- 类型重分类审计：只记录元数据迁移，不删除或改写记忆正文。
+CREATE TABLE IF NOT EXISTS type_reclass_log (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    mem_id      INTEGER NOT NULL,
+    old_type    TEXT NOT NULL,
+    new_type    TEXT NOT NULL,
+    confidence  REAL NOT NULL,
+    classifier  TEXT NOT NULL,
+    at          REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_type_reclass_mem ON type_reclass_log(mem_id, at);
+
 -- [批次2] 投递失败重试队列：仅同步 dispatch 失败时入队，成功路径不受影响
 CREATE TABLE IF NOT EXISTS outbox (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -120,10 +132,62 @@ class MemoryStore:
                     INSERT INTO memories_fts(rowid, content) VALUES (new.id, new.content);
                 END;
             """)
+            # trigram 是第二个派生索引，专门支持中文连续文本的包含检索。
+            # 它仍以 memories 为外部内容源，不复制或改写业务数据。
+            self.conn.executescript("""
+                CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts_trigram
+                USING fts5(content, content='memories', content_rowid='id', tokenize='trigram');
+                CREATE TRIGGER IF NOT EXISTS memories_ai_tri AFTER INSERT ON memories BEGIN
+                    INSERT INTO memories_fts_trigram(rowid, content) VALUES (new.id, new.content);
+                END;
+                CREATE TRIGGER IF NOT EXISTS memories_ad_tri AFTER DELETE ON memories BEGIN
+                    INSERT INTO memories_fts_trigram(memories_fts_trigram, rowid, content)
+                    VALUES('delete', old.id, old.content);
+                END;
+                CREATE TRIGGER IF NOT EXISTS memories_au_tri AFTER UPDATE ON memories BEGIN
+                    INSERT INTO memories_fts_trigram(memories_fts_trigram, rowid, content)
+                    VALUES('delete', old.id, old.content);
+                    INSERT INTO memories_fts_trigram(rowid, content) VALUES (new.id, new.content);
+                END;
+            """)
+            # 旧库可能在 FTS 建立前已有记录；重建派生索引让全部历史记忆可检索。
+            self.conn.execute("INSERT INTO memories_fts(memories_fts) VALUES('rebuild')")
+            self.conn.execute(
+                "INSERT INTO memories_fts_trigram(memories_fts_trigram) VALUES('rebuild')")
             self.conn.commit()
             self.has_fts = True
+            self.has_fts_trigram = True
         except Exception:
-            self.has_fts = False
+            # trigram 不可用时不能连带关闭基础 FTS；逐项验证并重建。
+            self.has_fts = self._rebuild_single_fts("memories_fts")
+            self.has_fts_trigram = self._rebuild_single_fts("memories_fts_trigram")
+
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_rebuild_single_fts`。
+    # 目的：验证并重建单个派生 FTS 表。 语言与运行环境：Python 3.11 + SQLite FTS5。 输入：仅允许 memories_fts 或 memories_fts_trigram。 输出：该索引是否可用。 副作用：只重建 FTS 派生索引并提交，不触碰 memories 正表。 关键实现：表名来自固定白名单，不接受外部任意 SQL 标识符。
+    # 输入：实例自身、`table`（str）。
+    # 输出：返回类型声明为 `bool`。
+    # 副作用：函数体直接调用 `self.conn.execute`、`self.conn.commit`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
+    def _rebuild_single_fts(self, table: str) -> bool:
+        """验证并重建单个派生 FTS 表。
+
+        语言与运行环境：Python 3.11 + SQLite FTS5。
+        输入：仅允许 memories_fts 或 memories_fts_trigram。
+        输出：该索引是否可用。
+        副作用：只重建 FTS 派生索引并提交，不触碰 memories 正表。
+        关键实现：表名来自固定白名单，不接受外部任意 SQL 标识符。
+        """
+        if table not in {"memories_fts", "memories_fts_trigram"}:
+            return False
+        try:
+            self.conn.execute(f"INSERT INTO {table}({table}) VALUES('rebuild')")
+            self.conn.commit()
+            return True
+        except Exception:
+            return False
 
     # 定义说明：
     # 注释版本：2026-11-29-v2
@@ -255,6 +319,49 @@ class MemoryStore:
 
     # 定义说明：
     # 注释版本：2026-11-29-v2
+    # 类型：函数 `reclassify_type`。
+    # 目的：更新活动记忆的类型并写独立审计记录。 语言与运行环境：Python 3.11 + SQLite。 输入：记忆 id、新类型、置信度和分类器标识。 输出：类型实际发生变化时为 True。 副作用：只更新 memories.mem_type 并插入 type_reclass_log； 不修改正文、时间、状态或其他业务字段。 关键实现：旧类型在同一条事务内读取并记
+    # 输入：实例自身、`mid`（int）、`new_type`（str）、关键字参数 `confidence`（float），默认 `0.0`、关键字参数 `classifier`（str），默认 `'deterministic_rules'`。
+    # 输出：返回类型声明为 `bool`。
+    # 副作用：函数体直接调用 `ValueError`、`self.locked`、`conn.execute("SELECT mem_type FROM memories WHERE id=? AND status='active'", (int(mid),)).fetchone`、`conn.execute`、`int`、`str`、`float`、`time.time` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后条件分支，然后上下文资源管理；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
+    def reclassify_type(self, mid: int, new_type: str, *,
+                        confidence: float = 0.0,
+                        classifier: str = "deterministic_rules") -> bool:
+        """更新活动记忆的类型并写独立审计记录。
+
+        语言与运行环境：Python 3.11 + SQLite。
+        输入：记忆 id、新类型、置信度和分类器标识。
+        输出：类型实际发生变化时为 True。
+        副作用：只更新 memories.mem_type 并插入 type_reclass_log；
+                不修改正文、时间、状态或其他业务字段。
+        关键实现：旧类型在同一条事务内读取并记录，调用方回滚或异常时
+                正文与类型不会出现半更新状态。
+        """
+        allowed = {"fact", "decision", "preference", "skill", "entity",
+                   "temporal", "summary", "feedback"}
+        if new_type not in allowed:
+            raise ValueError(f"unsupported mem_type: {new_type}")
+        with self.locked() as conn:
+            row = conn.execute(
+                "SELECT mem_type FROM memories WHERE id=? AND status='active'",
+                (int(mid),)).fetchone()
+            if row is None or str(row["mem_type"]) == new_type:
+                return False
+            old_type = str(row["mem_type"])
+            conn.execute("UPDATE memories SET mem_type=? WHERE id=?",
+                         (new_type, int(mid)))
+            conn.execute(
+                "INSERT INTO type_reclass_log(mem_id,old_type,new_type,"
+                "confidence,classifier,at) VALUES (?,?,?,?,?,?)",
+                (int(mid), old_type, new_type, float(confidence),
+                 str(classifier), time.time()))
+            conn.commit()
+            return True
+
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
     # 类型：函数 `touch`。
     # 目的：实现 `touch` 对应的单一职责，供模块内或外部调用
     # 输入：实例自身、`mid`（int）、`query`（str），默认 `''`。
@@ -322,18 +429,52 @@ class MemoryStore:
     # 副作用：函数体直接调用 `getattr`、`self.locked`、`conn.execute('SELECT rowid FROM memories_fts WHERE memories_fts MATCH ? ORDER BY rank LIMIT ?', (query, limit)).fetchall`、`conn.execute`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
     # 实现：调用或断言，然后条件分支，然后上下文资源管理；关键分支和回退以函数体为准。
     # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
-    def fts_search(self, query: str, limit: int = 20) -> list[int]:
-        """FTS5 全文检索命中 id；不可用时返回空（由调用方回退原路径）。"""
-        if not getattr(self, "has_fts", False):
+    def fts_search(self, query: str, limit: int = 20,
+                   *, table: str = "memories_fts") -> list[int]:
+        """FTS5 全文检索命中 id；不可用时返回空（由调用方回退原路径）。
+
+        ``table`` 只允许两个固定派生表名，避免外部输入进入 SQL 标识符。
+        """
+        available = (getattr(self, "has_fts", False) if table == "memories_fts"
+                     else getattr(self, "has_fts_trigram", False))
+        if not available or table not in {"memories_fts", "memories_fts_trigram"}:
             return []
         with self.locked() as conn:
             try:
                 rows = conn.execute(
-                    "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ? ORDER BY rank LIMIT ?",
+                    f"SELECT rowid FROM {table} WHERE {table} MATCH ? ORDER BY rank LIMIT ?",
                     (query, limit)).fetchall()
                 return [r["rowid"] for r in rows]
             except Exception:
                 return []
+
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `fts_search_terms`。
+    # 目的：把查询词安全拼成 FTS 的 OR 表达式并检索。 输入：已拆分的词项、返回上限和固定派生表名。 输出：按 FTS rank 排序的记忆 id。 副作用：只读派生索引。 关键实现：双引号转义后逐项作为短语，防止调用方文本被解释为 NEAR、列过滤或其他 FTS 运算符。
+    # 输入：实例自身、`terms`（list[str]）、`limit`（int），默认 `20`、关键字参数 `table`（str），默认 `'memories_fts'`。
+    # 输出：返回类型声明为 `list[int]`。
+    # 副作用：函数体直接调用 `str(term).replace('"', '""').strip`、`str(term).replace`、`str`、`cleaned.append`、`self.fts_search`、`' OR '.join`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后循环处理，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
+    def fts_search_terms(self, terms: list[str], limit: int = 20,
+                         *, table: str = "memories_fts") -> list[int]:
+        """把查询词安全拼成 FTS 的 OR 表达式并检索。
+
+        输入：已拆分的词项、返回上限和固定派生表名。
+        输出：按 FTS rank 排序的记忆 id。
+        副作用：只读派生索引。
+        关键实现：双引号转义后逐项作为短语，防止调用方文本被解释为
+        NEAR、列过滤或其他 FTS 运算符。
+        """
+        cleaned = []
+        for term in terms:
+            text = str(term).replace('"', '""').strip()
+            if text:
+                cleaned.append(f'"{text}"')
+        if not cleaned:
+            return []
+        return self.fts_search(" OR ".join(cleaned[:32]), limit, table=table)
 
     # 定义说明：
     # 注释版本：2026-11-29-v2

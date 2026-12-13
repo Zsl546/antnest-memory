@@ -140,7 +140,7 @@ class FunctionalHubConfig(HubConfig):
 # 目的：读取 config/functional_hubs.yaml；文件缺失/解析异常 → 全关默认（与未安装一致）。 布尔值按 1/true/yes/on 判定；未知键忽略。任何异常一律安全降级为全关。
 # 输入：`config_path`（str | None），默认 `None`。
 # 输出：返回类型声明为 `FunctionalHubConfig`。
-# 副作用：函数体直接调用 `FunctionalHubConfig`、`open`、`yaml.safe_load`、`isinstance`、`setattr`、`str(d[key]).strip().lower`、`str(d[key]).strip`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 副作用：函数体直接调用 `FunctionalHubConfig`、`open`、`yaml.safe_load`、`isinstance`、`setattr`、`str(d[key]).strip().lower`、`str(d[key]).strip`、`str` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
 # 实现：调用或断言，然后状态准备，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
 # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def load_config(config_path: str | None = None) -> FunctionalHubConfig:
@@ -164,4 +164,6 @@ def load_config(config_path: str | None = None) -> FunctionalHubConfig:
             cfg.db_root = str(d["db_root"])
     except Exception:
         return FunctionalHubConfig()
+    # YAML 的值在 dataclass 初始化之后写入，必须重算在线环境集合。
+    cfg.__post_init__()
     return cfg

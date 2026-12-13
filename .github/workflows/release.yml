@@ -13,7 +13,6 @@ on:
   push:
     tags:
       - "v*"
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -46,6 +45,19 @@ jobs:
       - name: Build and validate
         shell: pwsh
         run: ./scripts/Build-Release.ps1
+      - name: Verify reproducible build
+        shell: pwsh
+        run: |
+          $first = (Get-FileHash -LiteralPath (Get-ChildItem dist/*.zip).FullName `
+            -Algorithm SHA256).Hash
+          ./scripts/Build-Release.ps1 -OutputDirectory ./dist-repeat
+          $secondZip = Get-ChildItem ./dist-repeat/*.zip
+          $second = (Get-FileHash -LiteralPath $secondZip.FullName `
+            -Algorithm SHA256).Hash
+          if ($first -ne $second) {
+            throw "可复现构建失败：$first != $second"
+          }
+          Remove-Item -LiteralPath ./dist-repeat -Recurse -Force
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -55,6 +67,7 @@ jobs:
           files: |
             dist/*.zip
             dist/SHA256SUMS.txt
+            dist/BUILD-METADATA.json
           draft: false
           prerelease: false
           make_latest: true

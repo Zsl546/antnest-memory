@@ -205,64 +205,128 @@ class NeuroBrain:
         # [R2·V6] 前置校验：top_k<=0 直接返回空，避免 or 真值陷阱且无任何副作用。
         if top_k is not None and top_k <= 0:
             return []
+        if not str(query or "").strip():
+            return []
         limit = self.cfg.fusion.max_results if top_k is None else top_k  # 显式化，消除 or 陷阱
-        from .dedup import simhash, hamming
+        from .dedup import simhash, hamming, jaccard
+        from .retrieval import (
+            LexicalHit, combine_score, fts_terms, rank_lexical, text_relevance,
+        )
         qsh = simhash(query, self.cfg.dedup.simhash_bits)
         now = time.time()
         rows = self.store.active_rows()
+        row_by_id = {int(r["id"]): r for r in rows}
 
-        # 语义相似分（SimHash 汉明距离）
-        candidates = []
-        for r in rows:
-            dist = hamming(qsh, int(r["simhash"]))
-            sim = max(0.0, 1.0 - dist / self.cfg.dedup.simhash_bits)
-            tw = temporal_weight(r, DecayConfig(), now)
-            combined = sim * 0.6 + tw * 0.4
-            if sim > 0.5 or query.strip() in r["content"]:  # 粗召回
-                candidates.append((r["id"], combined))
-        fused = rrf_fuse({"local": [mid for mid, _ in candidates]}, self.cfg.fusion,
-                         score_provider=lambda mid: dict(candidates).get(mid, 0.0))
+        # 词项覆盖率是主信号。先执行相关性门槛，避免长文本仅因共享
+        # 少量常见字词就在 SimHash 上获得虚高相似度。
+        lexical = rank_lexical(
+            query, rows, simhash_bits=self.cfg.dedup.simhash_bits, now=now,
+            min_coverage=self.cfg.fusion.min_relevance)
+        rankings: dict[str, list[int]] = {
+            "lexical": [hit.id for hit in sorted(
+                lexical.values(), key=lambda h: h.score, reverse=True)]
+        }
+
+        # unicode61 负责英文词和完整中文片段；trigram 负责中文包含关系。
+        # 它们只提供候选排名，最终仍必须通过词项相关性门槛。
+        unicode_terms = fts_terms(query, min_length=1)
+        trigram_terms = fts_terms(query, min_length=3)
+        fts_ids = self.store.fts_search_terms(
+            unicode_terms, max(limit * 4, 24), table="memories_fts")
+        tri_ids = self.store.fts_search_terms(
+            trigram_terms, max(limit * 4, 24), table="memories_fts_trigram")
+        if fts_ids:
+            rankings["fts"] = fts_ids
+        if tri_ids:
+            rankings["trigram"] = tri_ids
+
+        # SimHash 只接纳非常接近的近重复或轻微改写，不再使用 >0.5 的宽松阈值。
+        sim_ids: list[int] = []
+        for row in rows:
+            sim = max(0.0, 1.0 - hamming(
+                qsh, int(row["simhash"])) / self.cfg.dedup.simhash_bits)
+            if sim >= self.cfg.fusion.simhash_candidate:
+                sim_ids.append(int(row["id"]))
+        if sim_ids:
+            rankings["simhash"] = sim_ids
 
         # ---- [批次1] 引擎读回融合（纯加法；失败静默退回原状，降级模式零影响）----
-        external_items: list[dict] = []
+        external_by_content: dict[str, dict] = {}
         try:
             if not self.cfg.degraded():
                 from .engine_reader import EngineReader
-                from .dedup import jaccard
                 engine_hits = EngineReader(self.cfg).recall_all(
                     query, limit)
-                # [批次3] 幽灵记忆过滤：引擎里被 correct 否定但没撤回的旧版本，读回时剔除
+                # [批次3] 幽灵记忆过滤：引擎里被 correct 否定但没撤回的旧版本，读回时剔除。
                 ghosts = self.store.superseded_contents()
-                boost: dict[int, float] = {}
                 for src, texts in engine_hits.items():
+                    source_ids: list[int] = []
                     for text in texts:
-                        if any(text == g or jaccard(text, g, self.cfg.dedup.simhash_token) >= 0.8
+                        if any(text == g or jaccard(
+                                text, g, self.cfg.dedup.simhash_token) >= 0.8
                                for g in ghosts):
                             continue  # 命中被否定内容，丢弃这条幽灵记忆
-                        matched = False
+                        relevance = text_relevance(query, text)
+                        if relevance < self.cfg.fusion.external_min_relevance:
+                            continue
+                        matched_id = None
                         for r in rows:
                             if text == r["content"] or jaccard(
                                     text, r["content"], self.cfg.dedup.simhash_token) >= 0.75:
-                                boost[r["id"]] = boost.get(r["id"], 0.0) + 0.15
-                                matched = True
+                                matched_id = int(r["id"])
                                 break
-                        if not matched:
-                            external_items.append({
-                                "id": None, "score": 0.0, "type": f"external_{src}",
-                                "layers": ["external"], "content": text,
-                            })
-                for mid, b in boost.items():
-                    if mid in fused:
-                        fused[mid] += b
-                fused = sorted(fused.items(), key=lambda x: x[1], reverse=True)
+                        if matched_id is not None:
+                            source_ids.append(matched_id)
+                            # 引擎可补足覆盖率略低但主题确实重合的本地事实，
+                            # 仍必须通过 external_min_relevance 门槛。
+                            if matched_id not in lexical:
+                                lexical[matched_id] = LexicalHit(
+                                    matched_id, relevance, relevance, False)
+                        else:
+                            external_by_content[text] = {
+                                "id": None,
+                                "score": round(relevance, 4),
+                                "type": f"external_{src}",
+                                "layers": ["external"],
+                                "content": text,
+                            }
+                    if source_ids:
+                        rankings[f"engine:{src}"] = list(dict.fromkeys(source_ids))
         except Exception:
             pass  # 引擎读回任何异常都不影响本地召回（向后兼容的核心保证）
 
-        results = []
-        for mid, score in fused[: limit]:
-            if score < self.cfg.fusion.score_threshold:
+        # RRF 只用于同等相关候选之间的并列打破，不覆盖主相关性。
+        fused = rrf_fuse(rankings, self.cfg.fusion)
+        max_rrf = max((score for _mid, score in fused), default=0.0) or 1.0
+        rrf_score = {mid: score / max_rrf for mid, score in fused}
+        source_count: dict[int, int] = {}
+        for ids in rankings.values():
+            for mid in set(ids):
+                source_count[mid] = source_count.get(mid, 0) + 1
+
+        ranked: list[tuple[int, float]] = []
+        for mid, hit in lexical.items():
+            row = row_by_id.get(mid)
+            if row is None:
                 continue
-            row = self.store.get(mid)
+            sim = max(0.0, 1.0 - hamming(
+                qsh, int(row["simhash"])) / self.cfg.dedup.simhash_bits)
+            temporal = min(1.0, max(0.0, temporal_weight(
+                row, DecayConfig(), now) / 2.0))
+            score = combine_score(
+                relevance=hit.score,
+                simhash_similarity=sim,
+                source_count=source_count.get(mid, 1),
+                rrf_rank_score=rrf_score.get(mid, 0.0),
+                temporal=temporal,
+            )
+            if score >= self.cfg.fusion.score_threshold:
+                ranked.append((mid, score))
+        ranked.sort(key=lambda item: (-item[1], item[0]))
+
+        results = []
+        for mid, score in ranked[: limit]:
+            row = row_by_id[mid]
             # 【档0】呈递是只读投影；touch=False 时不做 access_count/access_log 写放大。
             if touch:
                 self.store.touch(mid, query)
@@ -271,8 +335,8 @@ class NeuroBrain:
                 "layers": json.loads(row["layers"]), "content": row["content"],
             })
         # 引擎独有记忆（本地无对应）以影子条目附加，字段结构与本地完全一致
-        for it in external_items:
-            it["score"] = round(self.cfg.fusion.score_threshold, 4)
+        external_items = sorted(
+            external_by_content.values(), key=lambda item: item["score"], reverse=True)
         results.extend(external_items[:max(0, limit - len(results))])
         return results
 

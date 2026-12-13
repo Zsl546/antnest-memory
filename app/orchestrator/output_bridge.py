@@ -42,7 +42,10 @@ from .gate import GateResult, QualityGate
 
 _DEFAULT_POLICY: dict = {
     "enabled": True,   # 总开关（设计§10）：false 时跳过语义审核，仅落库+摘要，审核标记 deferred
-    "default_project": "default",
+    "default_project": "neuro-brain",
+    "local_bypass_enabled": False,
+    "local_bypass_risks": ["ROUTINE"],
+    "local_bypass_mem_types": ["process_log", "code_artifact"],
     "criteria": "OUTPUT_REVIEW_CRITERIA",
     "min_conf": 0.6,
     "judge_timeout_s": 8.0,
@@ -195,6 +198,7 @@ class SubmitAck:
     errors: list = field(default_factory=list)
     ok: bool = True
     degraded: bool = False
+    cycle_b: dict = field(default_factory=dict)
 
 
 # 定义说明：
@@ -297,7 +301,7 @@ def should_escalate(*, verdict: judge_mod.Verdict, checks: dict, risk: RiskLevel
 # 目的：输出回写协调器：注入 cortex / kb_factory / judge / risk_policy，纯编排不持库句柄。
 # 输入：类定义本身无参数；实例化输入由构造方法声明。
 # 输出：类的构造结果、状态和方法返回值由各成员方法定义。
-# 副作用：函数体直接调用 `load_output_policy`、`self.policy.update`、`isinstance`、`dict`、`Counter`、`float`、`self.now_fn`、`self._acks.get` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 副作用：函数体直接调用 `load_output_policy`、`self.policy.update`、`isinstance`、`dict`、`os.getenv`、`Counter`、`getattr`、`callable` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
 # 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
 # 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
 class OutputBridge:
@@ -307,14 +311,15 @@ class OutputBridge:
     # 注释版本：2026-11-29-v2
     # 类型：函数 `__init__`。
     # 目的：初始化对象依赖、内部状态和运行所需资源
-    # 输入：实例自身、`cortex`、关键字参数 `kb_factory`（Callable）、关键字参数 `judge`（Callable | None），默认 `None`、关键字参数 `risk_policy`（dict | None），默认 `None`、关键字参数 `store`，默认 `None`、关键字参数 `now_fn`（Callable[[], float] | None），默认 `None`、关键字参数 `conflict_fn`（Callable[[str, str], bool] | None），默认 `None`。
+    # 输入：实例自身、`cortex`、关键字参数 `kb_factory`（Callable）、关键字参数 `judge`（Callable | None），默认 `None`、关键字参数 `risk_policy`（dict | None），默认 `None`、关键字参数 `store`，默认 `None`、关键字参数 `now_fn`（Callable[[], float] | None），默认 `None`、关键字参数 `conflict_fn`（Callable[[str, str], bool] | None），默认 `None`、关键字参数 `cycle_b_observer`（Callable[[dict], object] | None），默认 `None`。
     # 输出：返回类型声明为 `None`。
-    # 副作用：函数体直接调用 `load_output_policy`、`self.policy.update`、`isinstance`、`dict`、`Counter`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 副作用：函数体直接调用 `load_output_policy`、`self.policy.update`、`isinstance`、`dict`、`os.getenv`、`Counter`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
     # 实现：状态准备，然后条件分支；关键分支和回退以函数体为准。
     # 优势：把依赖装配集中在初始化阶段，调用方无需重复构造内部对象；相比在每次方法调用时临时创建，生命周期更容易控制。
     def __init__(self, cortex, *, kb_factory: Callable, judge: Callable | None = None,
                  risk_policy: dict | None = None, store=None, now_fn: Callable[[], float] | None = None,
-                 conflict_fn: Callable[[str, str], bool] | None = None) -> None:
+                 conflict_fn: Callable[[str, str], bool] | None = None,
+                 cycle_b_observer: Callable[[dict], object] | None = None) -> None:
         self.cortex = cortex
         self.kb_factory = kb_factory          # kb_factory(slug) -> ProjectBrain | None
         self.judge = judge                    # JudgeFn(stable_prefix, variable_tail) -> str
@@ -326,6 +331,8 @@ class OutputBridge:
         self.store = store if store is not None else {}   # dict-like 待审队列（可注入持久化）
         self.now_fn = now_fn or time.time
         self.conflict_fn = conflict_fn        # 可选：(new_text, hit_text) -> bool 语义冲突钩子
+        self.cycle_b_observer = cycle_b_observer
+        self.cycle_b_enabled = os.getenv("NEURO_CYCLE_B_ON_OUTPUT", "0") == "1"
         self._acks: dict[str, SubmitAck] = {}  # submit_id -> ack（幂等 + get_ack）
         self._submitted = Counter()
         self._stored = Counter()
@@ -340,6 +347,63 @@ class OutputBridge:
         self._esc_breakdown = Counter()
 
     # ---------- 固定时钟 / 幂等 ----------
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_run_cycle_b`。
+    # 目的：输出审核 PASS 后执行一次真实环境库循环 B。
+    # 输入：实例自身、`sub`（OutputSubmission）、`project`（str）、`submit_id`（str）、`decision`（ReviewDecision）。
+    # 输出：返回类型声明为 `dict`。
+    # 副作用：函数体直接调用 `getattr`、`callable`、`(sub.task_ref or sub.content).strip`、`sub.content.strip`、`len`、`content[:512].rstrip`、`runner`、`raw.get` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后条件分支，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
+    def _run_cycle_b(self, sub: OutputSubmission, project: str, submit_id: str,
+                     decision: ReviewDecision) -> dict:
+        """输出审核 PASS 后执行一次真实环境库循环 B。"""
+        if not self.cycle_b_enabled or decision.decision != "PASS":
+            return {"status": "skipped"}
+        runner = getattr(self.cortex, "cycle_b", None)
+        if not callable(runner):
+            result = {"status": "unsupported", "error": "cortex 无 cycle_b"}
+        else:
+            task = (sub.task_ref or sub.content).strip()[:256]
+            content = sub.content.strip()
+            if len(content) > 512:
+                content = content[:512].rstrip() + "\n[truncated:512]"
+            try:
+                raw = runner(
+                    task,
+                    [("metacog", content, "summary")],
+                    auto_commit=True,
+                )
+                commits = raw.get("commits") or []
+                result = {
+                    "status": "committed" if commits else "reviewed",
+                    "anchor": raw.get("anchor"),
+                    "pending": raw.get("pending", 0),
+                    "reviews": raw.get("reviews") or [],
+                    "commits": commits,
+                    "need_human": raw.get("need_human", 0),
+                    "submit_id": submit_id,
+                    "project": project,
+                    "env": "metacog",
+                    "ok": bool(commits),
+                }
+            except Exception as exc:
+                result = {
+                    "status": "error",
+                    "error": f"{type(exc).__name__}: {str(exc)[:160]}",
+                    "submit_id": submit_id,
+                    "project": project,
+                    "env": "metacog",
+                    "ok": False,
+                }
+        if self.cycle_b_observer is not None:
+            try:
+                result["event_seq"] = self.cycle_b_observer(result)
+            except Exception as exc:
+                result["event_error"] = f"{type(exc).__name__}: {str(exc)[:120]}"
+        return result
+
     # 定义说明：
     # 注释版本：2026-11-29-v2
     # 类型：函数 `_now`。
@@ -551,7 +615,34 @@ class OutputBridge:
             enabled = bool(self.policy.get("enabled", True))
             audit_exception: str | None = None
             verdict = judge_mod.Verdict("PASS", 0.0, "审核总开关 disabled，跳过语义裁决")
-            if not enabled:
+            bypass_risks = {
+                str(x).upper() for x in
+                (self.policy.get("local_bypass_risks") or ["ROUTINE"])
+            }
+            bypass_types = {
+                str(x).strip().lower() for x in
+                (self.policy.get("local_bypass_mem_types")
+                 or ["process_log", "code_artifact"])
+            }
+            local_bypass = (
+                enabled
+                and self.judge is None
+                and bool(self.policy.get("local_bypass_enabled", False))
+                and risk.value in bypass_risks
+                and (sub.mem_type or "fact").strip().lower() in bypass_types
+            )
+            if local_bypass:
+                view = self._checks_view(checks)
+                view["local_bypass"] = (
+                    "LOCAL_BYPASS：未配置外部 judge；确定性 gate/dedup 已通过，"
+                    "仅落库与摘要，不执行语义放行或精选提交"
+                )
+                decision = ReviewDecision(
+                    "DEFERRED", "local_bypass", risk.value,
+                    "本地旁路：仅低风险 ROUTINE 输出落库，不做语义放行",
+                    None, 1.0, view, False, now,
+                )
+            elif not enabled:
                 view = self._checks_view(checks)
                 view["review_deferred"] = "deferred: 配置 enabled=false，跳过总大脑语义审核"
                 decision = ReviewDecision(
@@ -642,8 +733,9 @@ class OutputBridge:
                 self._audit(brain, "output_review", submit_id, decision, now,
                             storage_status=storage["status"], summary_status=summary["status"])
 
+            cycle_b = self._run_cycle_b(sub, project, submit_id, decision)
             return self._finish(submit_id, storage, summary, decision, pending_id, errors, now,
-                                degraded=(brain is None))
+                                degraded=(brain is None), cycle_b=cycle_b)
         finally:
             # 用完即弃：不把任何项目库/环境库句柄留在 self 上（隔离命门）
             brain = None
@@ -695,13 +787,14 @@ class OutputBridge:
     # 注释版本：2026-11-29-v2
     # 类型：函数 `_finish`。
     # 目的：封装内部步骤 `_finish`，限制实现细节的可见范围
-    # 输入：实例自身、`submit_id`（str）、`storage`（dict）、`summary`（dict）、`decision`（ReviewDecision）、`pending_id`（str | None）、`errors`（list[str]）、`now`（float）、`degraded`（bool）。
+    # 输入：实例自身、`submit_id`（str）、`storage`（dict）、`summary`（dict）、`decision`（ReviewDecision）、`pending_id`（str | None）、`errors`（list[str]）、`now`（float）、`degraded`（bool）、`cycle_b`（dict | None），默认 `None`。
     # 输出：返回类型声明为 `SubmitAck`。
     # 副作用：函数体直接调用 `any`、`str(e).startswith`、`str`、`SubmitAck`、`sum`、`self.store.values`、`isinstance`、`v.get`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
     # 实现：状态准备，然后返回结果；关键分支和回退以函数体为准。
     # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _finish(self, submit_id: str, storage: dict, summary: dict, decision: ReviewDecision,
-                pending_id: str | None, errors: list[str], now: float, degraded: bool) -> SubmitAck:
+                pending_id: str | None, errors: list[str], now: float, degraded: bool,
+                cycle_b: dict | None = None) -> SubmitAck:
         ok = (storage["status"] not in ("deferred",) and
               summary["status"] != "failed" and
               not any(str(e).startswith("审核过程异常") for e in errors))
@@ -709,7 +802,8 @@ class OutputBridge:
                         review=decision, pending_id=pending_id,
                         pending_count=sum(1 for v in self.store.values()
                                           if isinstance(v, dict) and v.get("state") == "pending"),
-                        errors=errors, ok=ok, degraded=degraded)
+                        errors=errors, ok=ok, degraded=degraded,
+                        cycle_b=cycle_b or {})
         self._acks[submit_id] = ack
         return ack
 

@@ -4,7 +4,7 @@
 
 # AntNest Memory
 
-本仓库是 **蚁巢** 的源代码、文档、验证资产和 Windows 一键安装器。版本：`2.2.0`。
+本仓库是 **蚁巢** 的源代码、文档、验证资产和 Windows 一键安装器。版本：`2.2.1`。
 
 它不是个人记忆数据的备份：业务数据库、黑曜石投影、日志、缓存、备份和密钥不进入仓库。
 
@@ -37,7 +37,7 @@
 
 Windows 10/11 x64：
 
-1. 从 GitHub Release 下载 `antnest-memory-v2.2.0.zip`，或下载仓库 ZIP。
+1. 从 GitHub Release 下载 `antnest-memory-v2.2.1.zip`，或下载仓库 ZIP。
 2. 解压到普通目录，不要直接在 ZIP 内运行。
 3. 双击仓库根目录的 `Install-AntNest.cmd`。
 4. 同意 UAC；安装器会创建隔离环境、安装锁定依赖、准备 Neo4j/Qdrant、清理旧自动任务并合并 Codex MCP 配置。
@@ -133,6 +133,13 @@ pwsh -File .\installer\scripts\Install-AntNest.ps1 `
 - 当前 Codex 模型推理仍是外部模型调用；本地存储不等于端到端离线。
 
 详见 `SECURITY.md` 与 `docs/operations/`。
+
+## 许可边界
+
+本仓库是 **source-available**，不是开源许可项目。第一方代码、文档、品牌
+资产和发布包的全部权利由版权持有人保留；GitHub 服务条款明确允许的查看与
+Fork 行为除外，其他复制、修改、再分发或商业使用需另行书面授权。第三方
+依赖继续适用其各自许可证，详见 `LICENSE` 与 `NOTICE.md`。
 
 ## 更新与卸载
 

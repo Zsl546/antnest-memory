@@ -14,7 +14,7 @@
 # 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
 # 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
 # 文件目的：真实 LLM 判定器适配器（纯加法；语义判断由 LLM 原生完成，本模块不做规则裁决）。 契约：JudgeFn = Callable[[str, str], str]，(stable_prefix, variable_tail) -> "PASS|0.9"。 - stable_prefix 由 judge.build_prompt 生成，本模块字节级原样放进 system message； variable_tail 原样放进 user message。换片段只改尾部 → 前
-# 主要实现逻辑：先加载依赖与符号，定义 2 个类，定义 4 个顶层函数，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
+# 主要实现逻辑：先加载依赖与符号，定义 3 个类，定义 4 个顶层函数，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
 # 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
 # 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
 # 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
@@ -189,6 +189,34 @@ class HumanJudge:
 
 # 定义说明：
 # 注释版本：2026-11-29-v2
+# 类型：类 `LocalBypassJudge`。
+# 目的：本地旁路：不调用外部模型，仅用于低风险预处理链。 该判定不承担高危动作放行：DELETE / PROMOTE 仍由 judge.gate 强制人审。
+# 输入：类定义本身无参数；实例化输入由构造方法声明。
+# 输出：类的构造结果、状态和方法返回值由各成员方法定义。
+# 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+# 实现：集中定义类属性、方法和对象契约；关键分支和回退以函数体为准。
+# 优势：用类集中相关状态与行为，避免多个松散函数重复传递同一组参数；同时保留明确对象边界，便于替换实现和隔离测试。
+class LocalBypassJudge:
+    """本地旁路：不调用外部模型，仅用于低风险预处理链。
+
+    该判定不承担高危动作放行：DELETE / PROMOTE 仍由 judge.gate 强制人审。
+    """
+
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `__call__`。
+    # 目的：封装内部步骤 `__call__`，限制实现细节的可见范围
+    # 输入：实例自身、`stable_prefix`（str）、`variable_tail`（str）。
+    # 输出：返回类型声明为 `str`。
+    # 副作用：函数体未发现显式函数调用；若存在属性赋值，也只影响当前对象或局部状态。
+    # 实现：返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
+    def __call__(self, stable_prefix: str, variable_tail: str) -> str:
+        return "PASS|1.0"
+
+
+# 定义说明：
+# 注释版本：2026-11-29-v2
 # 类型：函数 `_cfg_get`。
 # 目的：封装内部步骤 `_cfg_get`，限制实现细节的可见范围
 # 输入：`config`、`key`（str）、`default`。
@@ -204,20 +232,25 @@ def _cfg_get(config, key: str, default):
 # 定义说明：
 # 注释版本：2026-11-29-v2
 # 类型：函数 `make_judge`。
-# 目的：按 extensions.yaml 的 judge 选择返回 LlmJudge / HumanJudge。 judge=none → HumanJudge；judge=llm 无 Key → 明确 warning + HumanJudge（安全降级）。
+# 目的：按 extensions.yaml 的 judge 选择返回判定器。 judge=none/human → HumanJudge；judge=local_bypass → LocalBypassJudge； judge=llm 无 Key → 明确 warning + HumanJudge（安全降级）。
 # 输入：`config`。
 # 输出：返回类型声明为 `JudgeFn`。
-# 副作用：函数体直接调用 `str(_cfg_get(config, 'judge', 'none') or 'none').lower`、`str`、`_cfg_get`、`HumanJudge`、`ValueError`、`LlmJudge`、`float`、`int` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 副作用：函数体直接调用 `str(_cfg_get(config, 'judge', 'none') or 'none').lower`、`str`、`_cfg_get`、`HumanJudge`、`LocalBypassJudge`、`ValueError`、`LlmJudge`、`float` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
 # 实现：调用或断言，然后状态准备，然后条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
 # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
 def make_judge(config) -> JudgeFn:
-    """按 extensions.yaml 的 judge 选择返回 LlmJudge / HumanJudge。
-    judge=none → HumanJudge；judge=llm 无 Key → 明确 warning + HumanJudge（安全降级）。"""
+    """按 extensions.yaml 的 judge 选择返回判定器。
+
+    judge=none/human → HumanJudge；judge=local_bypass → LocalBypassJudge；
+    judge=llm 无 Key → 明确 warning + HumanJudge（安全降级）。
+    """
     kind = str(_cfg_get(config, "judge", "none") or "none").lower()
     if kind in ("none", "human"):
         return HumanJudge()
+    if kind in ("local_bypass", "local"):
+        return LocalBypassJudge()
     if kind != "llm":
-        raise ValueError(f"未知 judge 选择: {kind}（仅 none|llm）")
+        raise ValueError(f"未知 judge 选择: {kind}（仅 none|human|local_bypass|llm）")
     try:
         return LlmJudge(
             model=str(_cfg_get(config, "judge_model", "deepseek-flash")),

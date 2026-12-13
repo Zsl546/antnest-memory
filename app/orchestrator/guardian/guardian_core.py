@@ -27,6 +27,7 @@ import contextvars
 import hashlib
 import json
 import math
+import os
 import re
 import sqlite3
 import threading
@@ -148,6 +149,10 @@ class GuardianHub:
             "last_error": "",
         }
         self._audit_available = {"redistill": False, "need_human": False}
+        self._audit_stats: dict[str, dict] = {
+            "redistill": {"recent": 0, "total": 0, "last_at": None, "window_s": 0},
+            "need_human": {"recent": 0, "total": 0, "last_at": None, "window_s": 0},
+        }
         self._sample_count = 0
         self._observe_seen_count = 0        # 观测计数（spy / AC-G8-8 用）
         self._instrumented_observe_count = 0
@@ -176,6 +181,10 @@ class GuardianHub:
         self._threads_lock = threading.Lock()
         self._threads: dict[str, threading.Thread] = {}
         self._started = False
+        # 多 Codex 会话时只允许一个进程执行后台采样与探活；其他进程仍保留
+        # MCP 工具和同步调用观测，但不再重复起 heartbeat/probe/sample 线程。
+        self._background_owner = f"{os.getpid()}:{id(self):x}"
+        self._background_leader = False
 
     # 定义说明：
     # 注释版本：2026-11-29-v2
@@ -446,14 +455,14 @@ class GuardianHub:
             return None
 
     # 定义说明：
-    # 注释版本：2026-12-13-v1
-    # 类型：方法 `_resolve_incident_fingerprint`。
-    # 目的：持续条件恢复后按稳定指纹自动关闭活动事件。
-    # 输入：``fingerprint`` 稳定指纹与 ``at`` 当前时间。
-    # 输出：关闭的事件数量。
-    # 副作用：SQLite 模式更新 guard_incident；内存模式只改当前列表状态。
-    # 实现：两种存储路径使用完全相同的指纹语义，避免测试模式与生产模式行为分叉。
-    # 优势：状态恢复和事件写入都围绕 fingerprint 幂等，调用方无需保存临时 id。
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_resolve_incident_fingerprint`。
+    # 目的：封装内部步骤 `_resolve_incident_fingerprint`，限制实现细节的可见范围
+    # 输入：实例自身、`fingerprint`（str）、`at`（float）。
+    # 输出：返回类型声明为 `int`。
+    # 副作用：函数体直接调用 `gstore.resolve_incidents_by_fingerprint`、`self._mark_degraded`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _resolve_incident_fingerprint(self, fingerprint: str, at: float) -> int:
         try:
             if self.conn is not None:
@@ -472,14 +481,14 @@ class GuardianHub:
             return 0
 
     # 定义说明：
-    # 注释版本：2026-12-13-v1
-    # 类型：方法 `_resolve_expired_loop_incidents`。
-    # 目的：关闭超过抑制窗口且没有再次复发的 loop 类事件。
-    # 输入：``at`` 当前采样时间。
-    # 输出：本次自动关闭的 loop 事件数量。
-    # 副作用：更新活动 guard_incident 状态。
-    # 实现：复用事件持续期间的 last_at；每次复发都会刷新 last_at，因此不会误关仍在循环的事件。
-    # 优势：把循环检测从一次性告警变为会自动收敛的状态机，避免历史 warn 永久影响健康等级。
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_resolve_expired_loop_incidents`。
+    # 目的：封装内部步骤 `_resolve_expired_loop_incidents`，限制实现细节的可见范围
+    # 输入：实例自身、`at`（float）。
+    # 输出：返回类型声明为 `int`。
+    # 副作用：函数体直接调用 `gstore.list_incidents`、`float`、`gstore.set_incident_state`、`int`、`self._mark_degraded`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _resolve_expired_loop_incidents(self, at: float) -> int:
         if self.conn is None or not self.cfg.loop.enabled:
             return 0
@@ -864,8 +873,11 @@ class GuardianHub:
         l2 = self.cfg.loop.redistill
         if l2.enabled and not self.is_detector_paused("redistill"):
             rows = self._audit_anchor_rows("REDISTILL", int(l2.window_s), at)
+            available, stats = self._audit_signal_stats(
+                "REDISTILL", int(l2.window_s), at)
+            self._audit_stats["redistill"] = stats
+            self._audit_available["redistill"] = bool(available)
             if rows:
-                self._audit_available["redistill"] = True
                 groups: dict[str, list[float]] = {}
                 for anchor, ts in rows:
                     groups.setdefault(anchor, []).append(ts)
@@ -879,14 +891,15 @@ class GuardianHub:
                                     "threshold": l2.threshold},
                             at=at, suppress=self.cfg.loop.suppress_window_s)
                         break
-            else:
-                self._audit_available["redistill"] = False
         # ---- L3 NEED_HUMAN ----
         l3 = self.cfg.loop.need_human
         if l3.enabled and not self.is_detector_paused("need_human"):
             rows = self._audit_anchor_rows("NEED_HUMAN", int(l3.window_s), at)
+            available, stats = self._audit_signal_stats(
+                "NEED_HUMAN", int(l3.window_s), at)
+            self._audit_stats["need_human"] = stats
+            self._audit_available["need_human"] = bool(available)
             if rows:
-                self._audit_available["need_human"] = True
                 groups = {}
                 for anchor, ts in rows:
                     groups.setdefault(anchor, []).append(ts)
@@ -900,8 +913,62 @@ class GuardianHub:
                                     "threshold": l3.threshold},
                             at=at, suppress=self.cfg.loop.suppress_window_s)
                         break
-            else:
-                self._audit_available["need_human"] = False
+
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_audit_signal_stats`。
+    # 目的：统计审计信号源是否真实存在，而不仅是最近窗口是否命中。 “最近五分钟没有异常”与“审计表根本不存在”是两种完全不同的状态。 旧实现只要窗口内无行就标 insufficient_signal；本函数额外读取总行数和 最后时间，只要历史上已有该标签的审计，就认为探测器覆盖可用。 输入：标签、窗口秒数和当前时间。 输出：``(是否可用, 可诊断统计)``。 副作用
+    # 输入：实例自身、`label`（str）、`window_s`（int）、`at`（float）。
+    # 输出：返回类型声明为 `tuple[bool, dict]`。
+    # 副作用：函数体直接调用 `self.conn.execute('SELECT COUNT(*), MAX(at), SUM(CASE WHEN at>=? THEN 1 ELSE 0 END) FROM judge_audit_log WHERE label=?', (cutoff, label)).fetchone`、`self.conn.execute`、`int`、`float`、`self.conn.execute('SELECT COUNT(*), MAX(at), SUM(CASE WHEN at>=? THEN 1 ELSE 0 END) FROM cortex_event_log WHERE kind=?', (cutoff, kind)).fetchone`、`max`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后状态准备，然后异常处理或降级，然后返回结果；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
+    def _audit_signal_stats(self, label: str, window_s: int,
+                            at: float) -> tuple[bool, dict]:
+        """统计审计信号源是否真实存在，而不仅是最近窗口是否命中。
+
+        “最近五分钟没有异常”与“审计表根本不存在”是两种完全不同的状态。
+        旧实现只要窗口内无行就标 insufficient_signal；本函数额外读取总行数和
+        最后时间，只要历史上已有该标签的审计，就认为探测器覆盖可用。
+        输入：标签、窗口秒数和当前时间。
+        输出：``(是否可用, 可诊断统计)``。
+        副作用：只读 judge_audit_log 与 cortex_event_log。
+        """
+        cutoff = at - window_s
+        recent = 0
+        total = 0
+        last_at = None
+        try:
+            row = self.conn.execute(
+                "SELECT COUNT(*), MAX(at), "
+                "SUM(CASE WHEN at>=? THEN 1 ELSE 0 END) "
+                "FROM judge_audit_log WHERE label=?",
+                (cutoff, label)).fetchone()
+            total += int(row[0] or 0) if row else 0
+            recent += int(row[2] or 0) if row else 0
+            if row and row[1] is not None:
+                last_at = float(row[1])
+        except Exception:
+            pass
+        try:
+            kind = "need_human_added" if label == "NEED_HUMAN" else "anchor_added"
+            row = self.conn.execute(
+                "SELECT COUNT(*), MAX(at), "
+                "SUM(CASE WHEN at>=? THEN 1 ELSE 0 END) "
+                "FROM cortex_event_log WHERE kind=?",
+                (cutoff, kind)).fetchone()
+            total += int(row[0] or 0) if row else 0
+            recent += int(row[2] or 0) if row else 0
+            if row and row[1] is not None:
+                last_at = max(last_at or float(row[1]), float(row[1]))
+        except Exception:
+            pass
+        return total > 0, {
+            "recent": recent,
+            "total": total,
+            "last_at": last_at,
+            "window_s": int(window_s),
+        }
 
     # 定义说明：
     # 注释版本：2026-11-29-v2
@@ -955,27 +1022,26 @@ class GuardianHub:
     # 实现：调用或断言，然后上下文资源管理，然后返回结果；关键分支和回退以函数体为准。
     # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def start_threads(self) -> dict:
-        """仅 install() 调用；幂等，daemon=True，单一 stop_event。"""
+        """启动唯一的守护协调线程。
+
+        语言与运行环境：Python 3.11 多线程 + SQLite 跨进程租约。
+        输入：无，使用当前 hub 配置与数据库连接。
+        输出：任务启用状态和当前后台主实例信息。
+        副作用：启动一个 daemon 线程；数据库连接存在时写入短期后台租约。
+        关键实现：每个 MCP 进程只创建一个 coordinator，由它按节拍争抢唯一
+        后台租约并执行 heartbeat/probe/lock/sample。相比每个进程固定创建
+        四个线程，这能把多会话重复后台工作收敛到一份，同时保留故障接管。
+        """
         with self._threads_lock:
             if self._started:
                 return self._threads_status()
             self._stop.clear()
-            interval = int(self.cfg.block.sample_interval_s)
-            specs: list[tuple[str, float, Any]] = []
-            hb = self.cfg.block.heartbeat
-            if self.cfg.block.enabled and hb.enabled:
-                specs.append(("heartbeat", max(1, int(hb.interval_s)), self._heartbeat_loop))
-            if self.cfg.block.enabled and self.cfg.block.active_probe.enabled:
-                specs.append(("active_probe", interval, self._probe_engines_once))
-            if self.cfg.block.enabled and self.cfg.block.lock_probe:
-                specs.append(("lock_probe", interval, self._probe_lock_once))
-            specs.append(("sample_loop", interval, self.sample_signals))
-            for name, ival, fn in specs:
-                t = threading.Thread(
-                    target=self._thread_body, args=(name, ival, fn),
-                    name=f"guardian-{name}", daemon=True)
-                self._threads[name] = t
-                t.start()
+            interval = max(2.0, float(self.cfg.block.sample_interval_s))
+            t = threading.Thread(
+                target=self._coordinator_loop, args=(interval,),
+                name="guardian-coordinator", daemon=True)
+            self._threads["coordinator"] = t
+            t.start()
             self._started = True
         return self._threads_status()
 
@@ -988,13 +1054,80 @@ class GuardianHub:
     # 副作用：函数体直接调用 `self._stop.is_set`、`fn`、`self._mark_degraded`、`self._stop.wait`、`max`、`float`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
     # 实现：循环处理；关键分支和回退以函数体为准。
     # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
-    def _thread_body(self, name: str, interval: float, fn) -> None:
+    def _coordinator_loop(self, interval: float) -> None:
+        """按固定节拍争抢后台租约，并由当前主实例执行全部周期任务。
+
+        非主实例每个周期只做一次轻量租约检查；主实例退出后，其他会话会在
+        一个采样周期内接管，不依赖新会话重新启动 Codex。
+        """
+        due = {
+            "heartbeat": 0.0,
+            "active_probe": 0.0,
+            "lock_probe": 0.0,
+            "sample_loop": 0.0,
+        }
         while not self._stop.is_set():
+            at = self.now()
             try:
-                fn()
+                if self.conn is None:
+                    leader = True
+                else:
+                    with self._db_lock:
+                        leader = gstore.acquire_background_lease(
+                            self.conn, self._background_owner,
+                            ttl_s=max(30.0, interval * 3.0),
+                            pid=os.getpid(), now_fn=self.now_fn)
+                self._background_leader = bool(leader)
+                if leader:
+                    hb = self.cfg.block.heartbeat
+                    tasks = (
+                        ("heartbeat", at, max(1.0, float(hb.interval_s)),
+                         self._heartbeat_loop),
+                        ("active_probe", at, interval, self._probe_engines_once),
+                        ("lock_probe", at, interval, self._probe_lock_once),
+                        ("sample_loop", at, interval, self.sample_signals),
+                    )
+                    for name, now_at, every, fn in tasks:
+                        enabled = (
+                            self.cfg.block.enabled and
+                            ((name == "heartbeat" and self.cfg.block.heartbeat.enabled) or
+                             (name == "active_probe" and self.cfg.block.active_probe.enabled) or
+                             (name == "lock_probe" and self.cfg.block.lock_probe) or
+                             name == "sample_loop")
+                        )
+                        if not enabled:
+                            continue
+                        if now_at >= due[name]:
+                            fn()
+                            due[name] = now_at + every
+                    self._publish_shared_signals()
             except Exception:
-                self._mark_degraded()   # 观测异常全吞
-            self._stop.wait(max(0.05, float(interval)))
+                self._mark_degraded()
+            self._stop.wait(interval)
+
+    # 定义说明：
+    # 注释版本：2026-11-29-v2
+    # 类型：函数 `_publish_shared_signals`。
+    # 目的：把主实例快照写入 op_state，供非主 MCP 会话只读展示。
+    # 输入：实例自身。
+    # 输出：返回类型声明为 `None`。
+    # 副作用：函数体直接调用 `dict`、`json.dumps`、`gstore.op_set`、`self._mark_degraded`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 实现：调用或断言，然后条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
+    # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
+    def _publish_shared_signals(self) -> None:
+        """把主实例快照写入 op_state，供非主 MCP 会话只读展示。"""
+        if self.conn is None:
+            return
+        try:
+            snapshot = dict(self._signals)
+            snapshot["audit_sources"] = self._audit_stats
+            payload = json.dumps(snapshot, ensure_ascii=False,
+                                 sort_keys=True, default=str)
+            with self._db_lock:
+                gstore.op_set(self.conn, "guardian.signals.snapshot",
+                              payload, now_fn=self.now_fn)
+        except Exception:
+            self._mark_degraded()
 
     # 定义说明：
     # 注释版本：2026-11-29-v2
@@ -1026,11 +1159,20 @@ class GuardianHub:
     # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def stop(self) -> None:
         """幂等停止：置位 stop_event 并 join；daemon 兜底，绝不残留线程。"""
+        # 先停止协调器，防止释放租约后同一线程马上又续租。
         with self._threads_lock:
             self._stop.set()
             threads = list(self._threads.values())
             self._threads.clear()
             self._started = False
+        if self.conn is not None and self._background_leader:
+            try:
+                with self._db_lock:
+                    gstore.release_background_lease(
+                        self.conn, self._background_owner, now_fn=self.now_fn)
+            except Exception:
+                self._mark_degraded()
+        self._background_leader = False
         timeout = max(2.0, 2.0 * int(self.cfg.block.sample_interval_s))
         for t in threads:
             try:
@@ -1048,11 +1190,18 @@ class GuardianHub:
     # 实现：返回结果；关键分支和回退以函数体为准。
     # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
     def _threads_status(self) -> dict:
+        leader = bool(self._background_leader)
         return {
-            "heartbeat": "heartbeat" in self._threads,
-            "active_probe": "active_probe" in self._threads,
-            "lock_probe": "lock_probe" in self._threads,
-            "sample_loop": "sample_loop" in self._threads,
+            "coordinator": any(t.is_alive() for t in self._threads.values()),
+            "heartbeat": leader and bool(self.cfg.block.enabled and
+                                         self.cfg.block.heartbeat.enabled),
+            "active_probe": leader and bool(self.cfg.block.enabled and
+                                            self.cfg.block.active_probe.enabled),
+            "lock_probe": leader and bool(self.cfg.block.enabled and
+                                          self.cfg.block.lock_probe),
+            "sample_loop": leader and bool(self.cfg.block.enabled),
+            "background_leader": leader,
+            "background_owner": (self._background_owner if leader else ""),
         }
 
     # ---------------- 健康 / 查询（供工具层）----------------
@@ -1145,7 +1294,26 @@ class GuardianHub:
     # 实现：返回结果；关键分支和回退以函数体为准。
     # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def signals(self) -> dict:
-        return dict(self._signals)
+        """返回本会话可解释的守护信号。
+
+        后台主实例发布完整快照；非主实例优先展示共享快照，并保留本进程
+        同步观测到的调用计数，避免多会话状态各自显示一套过期默认值。
+        """
+        result = dict(self._signals)
+        if self.conn is not None:
+            try:
+                with self._db_lock:
+                    raw = gstore.op_get(self.conn, "guardian.signals.snapshot")
+                if raw and not self._background_leader:
+                    shared = json.loads(raw)
+                    if isinstance(shared, dict):
+                        result.update(shared)
+            except Exception:
+                self._mark_degraded()
+        result["background_leader"] = bool(self._background_leader)
+        result["background_owner"] = (self._background_owner
+                                      if self._background_leader else "")
+        return result
 
     # ---------------- 二次确认 token（进程内存 / TTL / 一次性）----------------
 

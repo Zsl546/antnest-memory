@@ -221,14 +221,15 @@ def c1_source_guard():
     # mtime/摘要变化误判为功能漂移，原 9 个冻结模块也改为逐字节哈希锁定；
     # 这比 mtime 代理更强，且公共行为仍由 regression_baseline --check 独立复核。
     R2_AUTHORIZED_HASH = {
-        "router": "d5eeb6b29517296cc5f07127e1826c707cc0854022ab45c90132cd23b2cbf229",
-        "store":  "ca6ddf2c4c0f732c8462d814edb1d9e35bf3a192e264e16911107385851c397a",
+        # 2026-12-13 v2.2.1：分类、召回、类型审计为授权源码变更。
+        "router": "a32c2468ca64b89959a2d19fc99cd23f18dcd440679e1f2ad4f1d709efd40cbe",
+        "store":  "55aed321f2984e895a402801111832fe9db180d8970d18bf6e587e3d1b47af41",
         # 2026-11-26：cycle B 生产接线与 Obsidian 自动投影为授权变更，锁定当前合法态。
-        "brain":  "4ec5e2537794fa04e9430638986c846350dc0b4e5bb951327530acfa5867117f",
+        "brain":  "a388f6f4c3e7326f8ea52a0cd8d631510c25a0f4d9e2bb959809dec24a601d68",
         # 2026-12-13：scheduler 增加 Codex 会话租约兜底，属于本次生命周期修复的授权变更。
         "scheduler": "6f140924d3dcf65e42c8e1c7e71d885b0ad77da822aedba76b3e4f44ada881f8",
         "hub_config": "4e2e2964aa6931aff057123569b375334800535700cae51ef5555d3026bd74a6",
-        "config": "bc44c0dbd75319d6db87f4898d66a63e0cd0b8004ce557cb2cead6ad5446b331",
+        "config": "605c1171a2e507252369a877300b3fbf90843086ff58b19499ddf17822bb14d2",
         "gate": "f441d2ec9c06a5e63a738ec2d0c8a3b7256d8992e0665883d26f61ae84831eb9",
         "dedup": "8da924cccc7efb20b94afc5f51151d328383aef9778dff001969e49a2dd62720",
         "fusion": "bd9d9a66f27f4efd573e40ecf5240d1be493522efdb786f7f95ba9c5cf49a825",

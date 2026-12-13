@@ -28,9 +28,9 @@ import time
 
 from .brain_hub import Cortex
 from .config import FusionConfig
-from .hub_config import HubConfig
+from .functional_hub_config import load_config as load_functional_hub_config
 
-_HUB = HubConfig()
+_HUB = load_functional_hub_config()
 _KIND_CYCLE_A = "cycle_a"
 
 

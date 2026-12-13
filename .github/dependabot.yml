@@ -19,3 +19,21 @@ updates:
       github-actions:
         patterns:
           - "*"
+  - package-ecosystem: pip
+    directory: /app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      python-runtime:
+        patterns:
+          - "*"
+  - package-ecosystem: pip
+    directory: /locks
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      verified-locks:
+        patterns:
+          - "*"

@@ -18,13 +18,14 @@
 # 语言与运行环境：Python 3.11，使用标准库与项目锁定依赖。
 # 命名格式：模块、函数和变量使用 snake_case；类使用 PascalCase；常量使用 UPPER_SNAKE_CASE。
 # 文件目的：项目向量库大脑接入总大脑双循环（纯加法，第六类大脑实体）。 设计依据：`02-design/项目向量库大脑接入总脑-架构设计.md` §8.3 / §4 / §13。 红线（本模块严格遵守）： - `ProjectAwareCortex(Cortex)` 只新增方法 + override status； **不 override** broadcast/present/verify/cycle_a/propose_distill/review/commit/cycle_b 这
-# 主要实现逻辑：先加载依赖与符号，定义 1 个类，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
+# 主要实现逻辑：先加载依赖与符号，定义 1 个类，定义 2 个顶层函数，由其他模块导入后调用；每个定义前的注释说明局部职责与副作用。
 # 方案优势：使用明确的函数/类边界和小型数据结构组织流程，便于验证、替换和定位失败；
 # 相比把所有逻辑写成单个脚本，模块化写法减少隐式共享状态和重复代码。
 # 输入与输出：由公开函数参数、返回值和模块入口共同定义；文件级副作用不额外隐藏。
 # --------------------
 from __future__ import annotations
 
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict
 
@@ -46,6 +47,51 @@ from .project_brain_registry import (
 
 # 【纯加法·REDISTILL 降级】确定性重提炼的候选长度上限（非语义提纯，仅规整/截断）。
 _REDISTILL_MAX_CHARS = 512
+
+
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `_lexical_tokens`。
+# 目的：确定性词法 token：英文/数字词与中文二元组，不做语义推断。
+# 输入：`text`（str）。
+# 输出：返回类型声明为 `set[str]`。
+# 副作用：函数体直接调用 `str(text or '').lower`、`str`、`set`、`re.findall`、`len`、`out.add`、`out.update`、`range` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
+def _lexical_tokens(text: str) -> set[str]:
+    """确定性词法 token：英文/数字词与中文二元组，不做语义推断。"""
+    value = str(text or "").lower()
+    out: set[str] = set()
+    for word in re.findall(r"[a-z0-9_]+", value):
+        if len(word) >= 2:
+            out.add(word)
+    for run in re.findall(r"[\u4e00-\u9fff]+", value):
+        out.update(run[i:i + 2] for i in range(max(0, len(run) - 1)))
+        if len(run) == 1:
+            out.add(run)
+    return out
+
+
+# 定义说明：
+# 注释版本：2026-11-29-v2
+# 类型：函数 `local_relevance_filter`。
+# 目的：本地词法相关复核：保守保留明显重叠，空结果不会伪造语义判断。
+# 输入：`query`（str）、`content`（str）。
+# 输出：返回类型声明为 `bool`。
+# 副作用：函数体直接调用 `_lexical_tokens`、`len`、`max`、`min`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 实现：调用或断言，然后状态准备，然后条件分支，然后返回结果；关键分支和回退以函数体为准。
+# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
+def local_relevance_filter(query: str, content: str) -> bool:
+    """本地词法相关复核：保守保留明显重叠，空结果不会伪造语义判断。"""
+    q = _lexical_tokens(query)
+    c = _lexical_tokens(content)
+    if not q or not c:
+        return False
+    overlap = len(q & c) / max(1, min(len(q), len(c)))
+    return overlap >= 0.25
+
+
+local_relevance_filter.mode = "local_filter+vector"  # type: ignore[attr-defined]
 
 
 # 定义说明：
@@ -78,6 +124,8 @@ class ProjectAwareCortex(Cortex):
         self._relevance_judge = relevance_judge
         if registry is not None:
             self.attach_registry(registry)
+            if self._relevance_judge is None and registry.policy.relevance_judge_enabled:
+                self._relevance_judge = local_relevance_filter
 
     # ---------- 装配 ----------
     # 定义说明：
@@ -465,7 +513,7 @@ class ProjectAwareCortex(Cortex):
     # 目的：super().status() 原样保留 + additive 角色/隔离断言字段（E4/E6）。
     # 输入：实例自身。
     # 输出：返回类型声明为 `dict`。
-    # 副作用：函数体直接调用 `super().status`、`super`、`self._brain_kinds`、`list`、`self._registry.slugs`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+    # 副作用：函数体直接调用 `super().status`、`super`、`self._brain_kinds`、`list`、`self._registry.slugs`、`getattr`、`callable`、`functional_status`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
     # 实现：调用或断言，然后状态准备，然后返回结果；关键分支和回退以函数体为准。
     # 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
     def status(self) -> dict:
@@ -475,4 +523,6 @@ class ProjectAwareCortex(Cortex):
         st["brain_kinds"] = self._brain_kinds()
         st["project_slugs"] = list(self._registry.slugs()) if self._registry else []
         st["registry_attached"] = self._registry is not None
+        functional_status = getattr(self.hub, "functional_status", None)
+        st["functional_hubs"] = functional_status() if callable(functional_status) else {}
         return st

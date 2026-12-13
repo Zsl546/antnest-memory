@@ -176,7 +176,7 @@ bridge = None
 # 目的：封装内部步骤 `_get_bridge`，限制实现细节的可见范围
 # 输入：无显式参数。
 # 输出：无显式返回注解；具体结果由 `return` 语句决定。
-# 副作用：函数体直接调用 `_os.path.join`、`_os.path.dirname`、`_os.path.abspath`、`ProjectBrainRegistry.from_projects_yaml`、`ProjectAwareCortex`、`OutputBridge`、`reg.make_brain`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
+# 副作用：函数体直接调用 `_os.path.join`、`_os.path.dirname`、`_os.path.abspath`、`ProjectBrainRegistry.from_projects_yaml`、`build_production_judges`、`ProjectAwareCortex`、`load_functional_hub_config`、`OutputBridge` 等；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
 # 实现：条件分支，然后返回结果；关键分支和回退以函数体为准。
 # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _get_bridge():
@@ -186,12 +186,23 @@ def _get_bridge():
         from .output_bridge import OutputBridge
         from .project_cortex import ProjectAwareCortex
         from .project_brain_registry import ProjectBrainRegistry
+        from .functional_hub_config import load_config as load_functional_hub_config
+        from .judge_factory import build_production_judges
+        from .cycle_b_runtime import record_cycle_b_event
         cfg_dir = _os.path.join(_os.path.dirname(_os.path.dirname(
             _os.path.abspath(__file__))), "config")
         reg = ProjectBrainRegistry.from_projects_yaml(
             _os.path.join(cfg_dir, "projects.yaml"))
-        cortex = ProjectAwareCortex(registry=reg)
-        bridge = OutputBridge(cortex, kb_factory=lambda slug: reg.make_brain(slug))
+        judges = build_production_judges(brain.store.conn)
+        cortex = ProjectAwareCortex(
+            hub_cfg=load_functional_hub_config(), registry=reg,
+            judge=judges.cortex_judge)
+        bridge = OutputBridge(
+            cortex,
+            kb_factory=lambda slug: reg.make_brain(slug),
+            judge=judges.output_judge,
+            cycle_b_observer=lambda payload: record_cycle_b_event(brain, payload),
+        )
     return bridge
 
 

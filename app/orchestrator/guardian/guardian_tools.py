@@ -101,6 +101,15 @@ def handle_status(hub, args: dict) -> dict:
             "threads": hub._threads_status(),
             "diagnosis_mode": "mechanical_rules_only",
             "llm_assisted": False,
+            "diagnosis_reasons": {
+                "mechanical_rules_only": (
+                    "默认不调用外部大模型，避免隐私外发和网络依赖；"
+                    "确定性规则负责错误、阻塞和循环判定。"),
+                "audit_sources": hub.signals().get("audit_sources", hub._audit_stats),
+                "insufficient_signal": (
+                    "表示对应审计标签历史上尚无任何记录，无法判断是否发生；"
+                    "不是系统故障，也不会伪造健康或异常结论。"),
+            },
             "signals": hub.signals(),
             "incidents": counts,
             "config_version": hub.cfg.version,

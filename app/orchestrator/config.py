@@ -102,7 +102,10 @@ class DecayConfig:
 class FusionConfig:
     """检索融合：多源结果去重+重排，避免多工具结果互相打架。"""
     rrf_k: int = 60                    # RRF 常数
-    score_threshold: float = 0.05      # 低分噪音召回过滤
+    score_threshold: float = 0.22      # 最终低分噪音门槛（相关性仍是第一优先级）
+    min_relevance: float = 0.20        # 词项覆盖率最低门槛，低于此值不进入融合
+    simhash_candidate: float = 0.86    # SimHash 仅作为近似改写的候选辅助信号
+    external_min_relevance: float = 0.24  # 外部引擎文本必须与本查询存在主题重合
     token_budget: int = 1800           # 注入 Codex 的 token 预算
     max_results: int = 12
 

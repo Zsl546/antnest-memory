@@ -26,7 +26,14 @@ $manifestPath = Join-Path $SnapshotDir 'manifest.sha256'
 $statePath = Join-Path $SnapshotDir 'SNAPSHOT.json'
 $readmePath = Join-Path $SnapshotDir 'README.md'
 $version = (Get-Content -LiteralPath (Join-Path $PackageRoot 'VERSION') -Raw -Encoding UTF8).Trim()
-$generatedAtUtc = [DateTime]::UtcNow.ToString('o')
+$sourceDateEpoch = if ($env:SOURCE_DATE_EPOCH) {
+    [long]$env:SOURCE_DATE_EPOCH
+} else {
+    $gitEpoch = try { [long](git -C $PackageRoot show -s --format=%ct HEAD).Trim() } catch { 0 }
+    if ($gitEpoch -gt 0) { $gitEpoch } else { 315532800 }
+}
+$generatedAtUtc = [DateTimeOffset]::FromUnixTimeSeconds(
+    $sourceDateEpoch).UtcDateTime.ToString('o')
 $readmeText = @"
 # 蚁巢快照 $SnapshotId
 
@@ -49,7 +56,10 @@ $excludeRoots = @('.git', 'dist', 'app\data', 'app\logs', 'app\.venv', 'app\.ven
 
 $files = Get-ChildItem -LiteralPath $PackageRoot -Recurse -File | Where-Object {
     $relative = $_.FullName.Substring($PackageRoot.Length + 1)
-    if ($relative -match '(^|\\)(__pycache__|\.memos|pids|logs|backups)(\\|$)' -or
+        if ($relative -match '^(\.git|dist|dist-[^\\/]*)(\\|$)' -or
+            $relative -match '(^|\\)(__pycache__|\.memos|pids|logs|backups)(\\|$)' -or
+            $relative -match '(^|\\)[^\\/]+\.egg-info(\\|$)' -or
+            $relative -match '(^|\\)\.verify_[^\\/]+_results\.json$' -or
         $_.Extension -in @('.pyc','.db','.db-wal','.db-shm','.log','.pid')) {
         return $false
     }

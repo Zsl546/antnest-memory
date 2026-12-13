@@ -13,13 +13,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "neuro-orchestrator"
-version = "0.1.0"
+version = "2.2.1"
 description = "统一记忆编排层：门控/去重/分层/衰减/融合"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = [
+    "mcp>=2.3,<3",
+    "PyYAML>=6.0,<7",
+    "pywin32>=306; platform_system == 'Windows'",
+]
 
 [project.scripts]
 neuro = "orchestrator.cli:main"
 
-[tool.setuptools]
-packages = ["orchestrator"]
+[tool.setuptools.packages.find]
+include = ["orchestrator*"]

@@ -94,10 +94,13 @@ def verify_provenance(conn, *, project: str | None = None) -> dict:
                 if project is None or s["project"] == project]
     missing = [s["id"] for s in ingested
                if (s["source_url"], s["content_hash"]) not in prov_keys]
-    ok = bool(provs) and not bad and not missing
+    # 空数据是“尚无样本”，不是完整性问题；只有存在样本或存在无溯源入库时才要求非空。
+    ok = (bool(provs) or not ingested) and not bad and not missing
     return {"ok": ok, "provenance_count": len(provs),
             "missing_sha_or_url": bad, "ingested_without_provenance": missing,
-            "detail": f"溯源{len(provs)}条；缺sha/url={len(bad)}；入库无溯源={len(missing)}"}
+            "detail": (f"溯源{len(provs)}条；缺sha/url={len(bad)}；"
+                       f"入库无溯源={len(missing)}；"
+                       f"空样本={'pass' if not provs and not ingested else 'has-data'}")}
 
 
 # 定义说明：

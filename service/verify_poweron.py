@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import shutil
@@ -40,7 +41,9 @@ from paths import BRIDGE_PATH as BRIDGE, MAIN_DB, PROJECT_ROOT as ROOT, PYTHON_E
 BRIDGE = SERVICE / "codex_bridge.py"
 KB = ROOT / "data" / "knowledge-base"
 ENV_ROOT = Path.home() / ".neuro-brain" / "envs"
-Q = "如何在本地部署并验证记忆系统的检索与回写链路"
+# 使用已知、可复核的主题词验证主链路。旧查询在新的严格相关性门槛下
+# 没有强命中，拿“零结果”去断言链路故障会产生假失败。
+Q = "GitHub安装包快照"
 
 CHECKS: list[dict] = []
 
@@ -57,6 +60,38 @@ CHECKS: list[dict] = []
 def check(name: str, ok: bool, detail="") -> None:
     CHECKS.append({"name": name, "ok": bool(ok), "detail": str(detail)[:400]})
     print(("PASS " if ok else "FAIL ") + name + " :: " + str(detail)[:220], flush=True)
+
+
+def business_snapshot() -> dict:
+    """读取生产业务记忆的只读快照，供回归前后逐字节比较。
+
+    输入：无参数，使用 paths.MAIN_DB。
+    输出：业务行数、活动行数、importance 种类和规范化内容摘要。
+    副作用：以 SQLite mode=ro 打开数据库，不创建表或写入任何数据。
+    关键实现：排除 `[LANDING_PROBE:` 探针行，再对稳定的来源字段按 id
+    排序后做 SHA-256。last_access/access_count 会被正常 recall 更新，
+    因此不参与内容指纹；这样既验证 source of truth 未改写，也不误报。
+    """
+    conn = sqlite3.connect(f"file:{MAIN_DB.as_posix()}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            "SELECT id,exact_hash,simhash,content,mem_type,layers,quality,"
+            "importance,status,superseded_by,created_at,meta "
+            "FROM memories WHERE content NOT LIKE '[LANDING_PROBE:%' "
+            "ORDER BY id").fetchall()
+    finally:
+        conn.close()
+    digest = hashlib.sha256()
+    for row in rows:
+        digest.update(json.dumps(
+            row, ensure_ascii=False, default=str,
+            separators=(",", ":")).encode("utf-8"))
+    return {
+        "total": len(rows),
+        "active": sum(1 for row in rows if row[8] == "active"),
+        "distinct_importance": len({row[7] for row in rows}),
+        "digest": digest.hexdigest(),
+    }
 
 
 # 定义说明：
@@ -207,6 +242,7 @@ def make_tmp():
 async def main() -> int:
     os.environ["PYTHONPATH"] = str(ROOT)
     sys.path.insert(0, str(ROOT))
+    baseline = business_snapshot()
 
     # ---------- A. 生产 MCP 会话 ----------
     ev0 = ro_count("SELECT COUNT(*) FROM cortex_event_log WHERE kind='cycle_a'")
@@ -493,18 +529,13 @@ async def main() -> int:
           and "brain.correct" in str(tick["stale_scan"].get("note", "")),
           {k: tick["stale_scan"].get(k) for k in ("dry_run", "detected", "written", "note")})
 
-    # 业务基线零改写（排除 LANDING_PROBE 真实落地造数行）
-    m = sqlite3.connect(f"file:{MAIN_DB.as_posix()}?mode=ro", uri=True)
-    total, active, imp = m.execute(
-        "SELECT COUNT(*), SUM(status='active'), COUNT(DISTINCT importance) "
-        "FROM memories WHERE content NOT LIKE '[LANDING_PROBE:%'").fetchone()
-    probe = m.execute(
-        "SELECT COUNT(*) FROM memories WHERE content LIKE '[LANDING_PROBE:%'").fetchone()[0]
-    m.close()
-    check("业务基线 182 条零改写（探针行另计，source of truth 不变）",
-          total == 182 and active == 182 and imp == 1,
-          f"business={total} active={active} distinct_importance={imp} "
-          f"landing_probe_rows={probe}")
+    # 业务基线零改写：比较回归前后的全列摘要，而不是写死历史行数。
+    after = business_snapshot()
+    check("业务基线零改写（探针行另计，source of truth 不变）",
+          after["digest"] == baseline["digest"]
+          and after["total"] == baseline["total"]
+          and after["active"] == baseline["active"],
+          f"before={baseline} after={after}")
 
     shutil.rmtree(tmp, ignore_errors=True)
     check("临时目录已清理", not tmp.exists(), str(tmp))

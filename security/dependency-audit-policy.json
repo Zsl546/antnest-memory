@@ -1,0 +1,127 @@
+{
+  "version": 2,
+  "reviewedAt": "2026-12-13T20:05:00+08:00",
+  "defaultAction": "fail",
+  "allowedVulnerabilities": [
+    {
+      "lockFile": "locks/hindsight.requirements.txt",
+      "package": "orjson",
+      "version": "3.13.0",
+      "advisoryIds": [
+        "PYSEC-2026-4403",
+        "PYSEC-2026-4404",
+        "PYSEC-2026-4405",
+        "PYSEC-2026-4406"
+      ],
+      "reason": "审计库报告的上游问题暂无修复版本；Hindsight 只解析本机受信任服务响应。",
+      "mitigations": [
+        "Hindsight 仅监听 127.0.0.1",
+        "不接收公网请求或不可信 JSON 文件"
+      ]
+    },
+    {
+      "lockFile": "locks/hindsight.requirements.txt",
+      "package": "transformers",
+      "version": "4.46.3",
+      "advisoryIds": [
+        "PYSEC-2024-227",
+        "PYSEC-2024-228",
+        "PYSEC-2024-229",
+        "PYSEC-2025-40",
+        "PYSEC-2025-211",
+        "PYSEC-2025-212",
+        "PYSEC-2025-213",
+        "PYSEC-2025-214",
+        "PYSEC-2025-215",
+        "PYSEC-2025-216",
+        "PYSEC-2025-217",
+        "PYSEC-2025-218",
+        "PYSEC-2026-1977",
+        "PYSEC-2026-1980",
+        "PYSEC-2026-1981",
+        "PYSEC-2026-1982",
+        "PYSEC-2026-1983",
+        "PYSEC-2026-1984",
+        "PYSEC-2026-1985",
+        "PYSEC-2026-1986",
+        "PYSEC-2026-1987",
+        "PYSEC-2026-1988",
+        "PYSEC-2026-2288",
+        "PYSEC-2026-2289",
+        "PYSEC-2026-2290",
+        "PYSEC-2026-3929"
+      ],
+      "reason": "修复版本要求 5.x 主版本，与已验证的 Hindsight 模型栈不兼容；系统不加载第三方不可信模型。",
+      "mitigations": [
+        "只加载随安装包固定并经 SHA-256 校验的模型",
+        "trust_remote_code 保持关闭",
+        "模型目录仅本机用户可写"
+      ]
+    },
+    {
+      "lockFile": "locks/mos.requirements.txt",
+      "package": "diskcache",
+      "version": "5.6.3",
+      "advisoryIds": [
+        "PYSEC-2026-2447"
+      ],
+      "reason": "上游尚无修复版本；MemoryOS 缓存目录为本机用户私有目录。",
+      "mitigations": [
+        "缓存目录不向公网或其他用户开放写权限",
+        "不读取来自外部的缓存文件"
+      ]
+    },
+    {
+      "lockFile": "locks/mos.requirements.txt",
+      "package": "fastmcp",
+      "version": "2.14.7",
+      "advisoryIds": [
+        "PYSEC-2026-2475",
+        "PYSEC-2026-2476"
+      ],
+      "reason": "修复要求 3.2.0 主版本，未通过 MemoryOS 全量兼容验证；本项目不调用 fastmcp install 子命令。",
+      "mitigations": [
+        "不使用 fastmcp install claude-code 或 gemini-cli",
+        "不启用 FastMCP OAuthProxy 或 GitHubProvider"
+      ]
+    },
+    {
+      "lockFile": "locks/mos.requirements.txt",
+      "package": "starlette",
+      "version": "0.41.3",
+      "advisoryIds": [
+        "PYSEC-2026-161",
+        "PYSEC-2026-248",
+        "PYSEC-2026-249",
+        "PYSEC-2026-1941",
+        "PYSEC-2026-1942",
+        "PYSEC-2026-2280",
+        "PYSEC-2026-2281"
+      ],
+      "reason": "MemoryOS 当前依赖链锁定该版本，升级需整体迁移 FastAPI/Starlette；服务只绑定回环地址。",
+      "mitigations": [
+        "MemOS 仅监听 127.0.0.1",
+        "不向外部提供 StaticFiles、FileResponse 或不受信任上传入口"
+      ]
+    },
+    {
+      "lockFile": "locks/mos.requirements.txt",
+      "package": "transformers",
+      "version": "4.57.6",
+      "advisoryIds": [
+        "PYSEC-2025-217",
+        "PYSEC-2026-2288",
+        "PYSEC-2026-2289",
+        "PYSEC-2026-2290",
+        "PYSEC-2026-3929",
+        "PYSEC-2026-4174"
+      ],
+      "reason": "修复涉及 5.x 主版本迁移，尚未与 MemoryOS 验证；系统不加载第三方不可信模型。",
+      "mitigations": [
+        "只使用安装时固定的本地模型",
+        "关闭远程代码信任",
+        "模型缓存目录权限限制为当前用户"
+      ]
+    }
+  ]
+}

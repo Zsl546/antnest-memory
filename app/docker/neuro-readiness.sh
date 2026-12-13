@@ -11,7 +11,21 @@
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PY="${PY:-$ROOT/.venv/bin/python}"
+# 函数说明：解析 Python 可执行文件。
+# 目的：同时兼容 Linux/macOS 虚拟环境、Windows 虚拟环境和 PATH 中的系统 Python。
+# 输入：可选环境变量 PY。
+# 输出：写入 PY 变量。
+# 副作用：只读取文件系统。
+# 优势：避免脚本在 Windows 因固定使用 .venv/bin/python 而产生假阴性。
+if [ -z "${PY:-}" ]; then
+  for candidate in "$ROOT/.venv/bin/python" "$ROOT/.venv/Scripts/python.exe"; do
+    if [ -x "$candidate" ]; then
+      PY="$candidate"
+      break
+    fi
+  done
+  PY="${PY:-python}"
+fi
 # 零污染：就绪日志路径由调用方注入；空则只 stdout
 LOG_PATH="${NEURO_READINESS_LOG:-}"
 # DB 路径可注入；未注入则用临时探测文件，绝不触碰生产库
