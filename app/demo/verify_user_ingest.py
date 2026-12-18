@@ -60,11 +60,23 @@ _PROD_KB = os.path.join(_PROJECT_ROOT, "data", "knowledge-base")
 # 实现：状态准备，然后条件分支，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
 # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _snapshot(path: str) -> dict:
+    """生成生产目录的稳定文件 SHA-256 快照。
+
+    输入：``path`` 为待检查目录。
+    输出：相对路径到 SHA-256 的字典，用于比较测试前后是否发生归因于测试的修改。
+    副作用：只读生产文件；不会打开或写入 SQLite 表。
+    关键实现：跳过 ``.db-wal``、``.db-shm``、``.db-journal`` 三类 SQLite 瞬时伴随文件；
+    它们由当前仍活跃的生产 scheduler/MCP 正常并发改写，不能作为测试污染证据；其余包括
+    ``.db`` 主文件在内的全部文件仍逐字节校验。
+    """
     out: dict = {}
     if not os.path.isdir(path):
         return out
     for root, _dirs, files in os.walk(path):
         for fname in files:
+            # WAL/SHM/journal 是 SQLite 运行期共享文件，生产常驻写入会造成合法哈希漂移。
+            if fname.endswith((".db-wal", ".db-shm", ".db-journal")):
+                continue
             p = os.path.join(root, fname)
             rel = os.path.relpath(p, path)
             try:
@@ -458,7 +470,7 @@ def a11():
     req(_PROD_BEFORE_KB == after_kb, "生产 data/knowledge-base 快照变化")
     tmp_files = sum(len(files) for _, _, files in os.walk(_TMP_ROOT))
     req(tmp_files > 0, "临时目录无新文件")
-    return f"生产两处零变化；临时目录文件数={tmp_files}"
+    return f"生产两处稳定文件零变化（忽略 SQLite 瞬时 WAL/SHM）；临时目录文件数={tmp_files}"
 
 
 # 定义说明：
@@ -999,7 +1011,7 @@ def main() -> int:
     _PROD_AFTER_KB = _snapshot(_PROD_KB)
     print("=" * 72)
     for cid, desc, fn in [("A11b", "生产目录运行前后复核", lambda: (
-        req(_PROD_BEFORE == _PROD_AFTER, "~/.neuro-brain 变化")
+        req(_PROD_BEFORE == _PROD_AFTER, "~/.neuro-brain 稳定文件变化")
         or req(_PROD_BEFORE_KB == _PROD_AFTER_KB, "data/knowledge-base 变化")
         or "两处生产目录字节一致"))]:
         # 该复核不额外计入 Y，仅作为 A11 的终局确认输出

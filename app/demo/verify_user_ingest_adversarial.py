@@ -70,6 +70,14 @@ _PROJ = "api-microsaas-chrome"
 # 实现：状态准备，然后条件分支，然后循环处理，然后返回结果；关键分支和回退以函数体为准。
 # 优势：把细节封装为私有步骤，缩小公开接口和可变状态范围；相比把逻辑内联到主流程，更便于复用、替换和针对性测试。
 def _snapshot(path: str) -> dict:
+    """生成生产目录的稳定文件 SHA-256 快照。
+
+    输入：``path`` 为待检查目录。
+    输出：相对路径到 SHA-256 的字典，用于对抗验证测试前后是否污染生产目录。
+    副作用：只读生产文件；不会打开或写入 SQLite 表。
+    关键实现：忽略 SQLite ``.db-wal``、``.db-shm``、``.db-journal`` 瞬时共享文件，
+    因为生产常驻服务在测试期间仍可合法写入；所有 ``.db`` 主文件、知识库和基线文件继续严格比对。
+    """
     out: dict = {}
     if os.path.isfile(path):
         with open(path, "rb") as fh:
@@ -79,6 +87,9 @@ def _snapshot(path: str) -> dict:
         return out
     for root, _dirs, files in os.walk(path):
         for fname in files:
+            # 跳过生产常驻写入会合法改写的 SQLite 瞬时伴随文件，避免并发假阳性。
+            if fname.endswith((".db-wal", ".db-shm", ".db-journal")):
+                continue
             p = os.path.join(root, fname)
             rel = os.path.relpath(p, path)
             try:
@@ -1215,7 +1226,7 @@ def c7_zero_pollution():
     req(_BEFORE_BASE == after_base, "demo/.baseline.json 被改动")
     tmp_files = sum(len(f) for _, _, f in os.walk(_TMP_ROOT))
     req(tmp_files > 0, "临时目录无写入")
-    return f"三处生产快照零漂移 临时目录文件数={tmp_files}（含 .baseline.json）"
+    return f"三处生产稳定文件零漂移（忽略 SQLite 瞬时 WAL/SHM）临时目录文件数={tmp_files}（含 .baseline.json）"
 
 
 # 定义说明：

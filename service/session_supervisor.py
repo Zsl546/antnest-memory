@@ -99,6 +99,8 @@ SCHEDULER_PID = PID_ROOT / "session_scheduler.pid"
 WATCHDOG_PID = PID_ROOT / "watchdog.pid"
 STATE_FILE = PID_ROOT / "session_supervisor_state.json"
 SUPERVISOR_LOG = LOG_ROOT / "session_supervisor.log"
+SUPERVISOR_STDOUT = LOG_ROOT / "session_supervisor.stdout.log"
+SUPERVISOR_STDERR = LOG_ROOT / "session_supervisor.stderr.log"
 SCHEDULER_STDOUT = LOG_ROOT / "session_scheduler.stdout.log"
 SCHEDULER_STDERR = LOG_ROOT / "session_scheduler.stderr.log"
 COMPOSE_FILE = PROJECT_ROOT / "docker" / "docker-compose.full.yml"
@@ -188,9 +190,9 @@ def _read_json(path: Path) -> dict[str, Any] | None:
 
 
 # 定义说明：
-# 注释版本：2026-11-29-v2
+# 注释版本：2026-12-16-v1
 # 类型：函数 `pid_alive`。
-# 目的：判断 PID 是否仍是一个存活进程。 输入：整数 PID。 输出：存活为 True，否则 False。 副作用：调用系统 `tasklist`，不修改目标进程。 关键实现：只接受任务列表中精确出现的 PID，避免把已退出并复用的任意进程误判为租约持有者。
+# 目的：判断 PID 是否仍是一个存活进程。 输入：整数 PID。 输出：存活为 True，否则 False。 副作用：只查询目标进程只读句柄，不修改目标进程。 关键实现：Windows 使用 OpenProcess + GetExitCodeProcess，避免 tasklist 本地化/编码问题导致的误判。
 # 输入：`pid`（int）。
 # 输出：返回类型声明为 `bool`。
 # 副作用：函数体直接调用 `int`、`subprocess.run`、`(result.stdout or '').lower`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
@@ -201,20 +203,66 @@ def pid_alive(pid: int) -> bool:
 
     输入：整数 PID。
     输出：存活为 True，否则 False。
-    副作用：调用系统 `tasklist`，不修改目标进程。
-    关键实现：只接受任务列表中精确出现的 PID，避免把已退出并复用的任意进程误判为租约持有者。
+    副作用：只打开并查询目标进程的只读句柄，不修改目标进程。
+    关键实现：Windows 下使用 OpenProcess + GetExitCodeProcess，避免解析 tasklist 的本地化文本；
+    非 Windows 平台退回 os.kill(pid, 0)。越界或不可访问的 PID 统一返回 False。
     """
     if int(pid) <= 0:
         return False
+    if os.name == "nt":
+        handle = None
+        try:
+            kernel32 = ctypes.windll.kernel32
+            kernel32.OpenProcess.argtypes = [
+                ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
+            kernel32.OpenProcess.restype = ctypes.c_void_p
+            # PROCESS_QUERY_LIMITED_INFORMATION 只申请查询退出码所需的最小权限。
+            handle = kernel32.OpenProcess(0x1000, 0, int(pid))
+            if not handle:
+                return False
+            exit_code = ctypes.c_ulong()
+            kernel32.GetExitCodeProcess.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+            kernel32.GetExitCodeProcess.restype = ctypes.c_int
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return False
+            return int(exit_code.value) == 259  # STILL_ACTIVE
+        except (OSError, ValueError, AttributeError):
+            return False
+        finally:
+            if handle:
+                try:
+                    ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
+                except (OSError, AttributeError):
+                    pass
     try:
-        result = subprocess.run(
-            ["tasklist", "/FI", f"PID eq {int(pid)}", "/FO", "CSV", "/NH"],
-            capture_output=True, text=True, timeout=5,
-            creationflags=CREATE_NO_WINDOW)
-        text = (result.stdout or "").lower()
-        return result.returncode == 0 and str(int(pid)) in text and "no tasks" not in text
-    except (OSError, subprocess.SubprocessError, ValueError):
+        os.kill(int(pid), 0)
+        return True
+    except OSError:
         return False
+
+
+# 定义说明：
+# 注释版本：2026-12-16-v1
+# 类型：函数 `_redirect_runtime_streams`。
+# 目的：把脱离桥接进程后启动的监督器标准输出和标准错误追加到固定日志文件。
+# 输入：无显式参数。
+# 输出：无返回值。
+# 副作用：以追加方式打开两个日志文件并替换当前进程的 sys.stdout / sys.stderr。
+# 关键实现：WMI/CIM 创建进程时不再有 PowerShell 的文件重定向，因此由 Python 进程自己打开日志；
+# 打开失败时保持原有流不变，不因为日志不可写而阻断服务监督。
+def _redirect_runtime_streams() -> None:
+    """把独立监督器的 stdout/stderr 重定向到固定日志文件。"""
+    try:
+        LOG_ROOT.mkdir(parents=True, exist_ok=True)
+        stdout_handle = SUPERVISOR_STDOUT.open(
+            "a", encoding="utf-8", buffering=1)
+        stderr_handle = SUPERVISOR_STDERR.open(
+            "a", encoding="utf-8", buffering=1)
+    except OSError:
+        return
+    sys.stdout = stdout_handle
+    sys.stderr = stderr_handle
 
 
 # 定义说明：
@@ -818,6 +866,9 @@ def run_supervisor() -> int:
     副作用：创建/删除 PID 与状态文件，启动和停止本机依赖。
     关键实现：有租约时持续校准依赖；无租约先保留 20 秒重连宽限，再执行完整关闭并退出。
     """
+    # WMI/CIM 只负责创建脱离作业对象的进程，不会像 PowerShell 重定向那样挂接标准输出文件；
+    # 因此在进入主循环前先由监督器自己接管 stdout/stderr，确保异常回溯仍能写入固定日志。
+    _redirect_runtime_streams()
     mutex = SupervisorMutex()
     if not mutex.acquire():
         log("SUPERVISOR duplicate instance exited")

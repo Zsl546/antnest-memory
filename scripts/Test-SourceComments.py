@@ -260,6 +260,7 @@ def iter_sources(root: Path) -> list[Path]:
     """收集需要审计的第一方源码，排除运行时和版本快照。"""
     excluded = {
         ".git",
+        ".runtime",
         "dist",
         "snapshots",
         ".venv",
@@ -270,6 +271,7 @@ def iter_sources(root: Path) -> list[Path]:
         "backup",
         "backups",
         "vfy_shim_run",
+        "node_modules",
     }
     targets: list[Path] = []
     for path in root.rglob("*"):

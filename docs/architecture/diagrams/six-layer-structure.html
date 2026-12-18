@@ -1,132 +1,98 @@
 <!doctype html>
 <!--
   注释版本：2026-11-29-v2
-  语言与运行环境：HTML5 + CSS3，浏览器直接渲染，不依赖 JavaScript。
-  命名格式：HTML 语义标签表达层级；CSS 类与自定义属性使用 lower-kebab-case。
-  文件目的：把蚁巢六层结构与当前运行快照排版成可离线导出 PNG 的架构图。
-  主要实现逻辑：先定义设计变量和字体层级，再按 L0-L5 分层组织卡片、状态指标和页脚读图口径。
-  方案优势：用静态 HTML/CSS 保持内容可检索、可版本管理，并能由无头浏览器稳定截图；相比直接维护位图，文字和结构修改成本更低。
-  副作用：文件本身只读；外部截图工具读取后可生成图片，不访问业务数据。
+  语言与运行环境：HTML5 + CSS3，浏览器直接离线渲染，不依赖 JavaScript、外网字体或图片。
+  命名格式：语义标签表达层级；CSS 类与变量使用 lower-kebab-case；技术标识保留源码原文。
+  文件目的：把蚁巢当前六层结构、Codex 会话生命周期、五引擎、存储位置与运行快照排成可导出的架构图。
+  主要实现逻辑：顶部给出时间和健康口径，主体按 L0-L5 串联接入、编排、脑区、守护、引擎与存储，再在层内列出真实链路。
+  方案优势：静态 HTML/CSS 可检索、可审阅、可版本管理，并能由无头浏览器稳定截图；相比直接维护位图，更新数据和连线更可靠。
+  输入与输出：浏览器读取后仅渲染页面；无网络请求、无业务读写副作用；截图由外部只读浏览器工具完成。
 -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1696,initial-scale=1">
-<title>蚁巢：当前六层结构</title>
+<title>蚁巢：六层结构与真实链路</title>
 <style>
   :root {
-    --ink: #252720;
-    --muted: #70736b;
+    --ink: #22251f;
+    --muted: #70746b;
     --line: #dedfd8;
     --paper: #faf9f6;
-    --green: #169b72;
-    --green-2: #49b896;
+    --green: #148765;
+    --green-2: #42ab89;
     --green-bg: #edf8f3;
-    --green-line: #7fc9ac;
-    --green-dark: #346e5c;
+    --green-line: #86cbb2;
+    --green-dark: #315f51;
     --orange: #b8782e;
     --orange-bg: #fff7eb;
     --orange-line: #e6b87d;
-    --blue-bg: #f2f6f8;
-    --blue-line: #b9cbd3;
+    --blue: #3c7590;
+    --blue-bg: #f2f7fa;
+    --blue-line: #b9ced8;
     --shadow: 0 10px 26px rgba(54, 58, 50, .06);
   }
 
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: #e9e8e3; }
+  html, body { margin: 0; padding: 0; background: #e8e7e2; }
   body {
     width: 1696px;
-    min-height: 2562px;
-    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", sans-serif;
+    min-height: 2040px;
     color: var(--ink);
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
   .canvas {
     position: relative;
     width: 1696px;
-    height: 2562px;
-    padding: 32px 42px;
+    min-height: 2040px;
+    padding: 30px 40px 32px;
     background:
-      radial-gradient(circle at 20% 0%, rgba(182, 222, 205, .20), transparent 27%),
-      linear-gradient(180deg, #f5f3ef 0%, #efefea 100%);
+      radial-gradient(circle at 18% 0%, rgba(172, 220, 201, .22), transparent 30%),
+      radial-gradient(circle at 92% 22%, rgba(190, 213, 224, .18), transparent 24%),
+      linear-gradient(180deg, #f6f4ef 0%, #eeeee9 100%);
     overflow: hidden;
   }
 
   .sheet {
-    height: 100%;
-    padding: 26px 28px 22px;
+    padding: 25px 28px 22px;
     border: 1.5px solid #deded8;
     border-radius: 24px;
-    background: rgba(255,255,255,.58);
+    background: rgba(255,255,255,.62);
     box-shadow: var(--shadow);
-    display: flex;
-    flex-direction: column;
   }
 
   .header {
     display: flex;
     justify-content: space-between;
-    gap: 30px;
-    padding: 0 8px 18px;
+    gap: 28px;
+    padding: 0 8px 17px;
     border-bottom: 1px solid var(--line);
   }
 
   h1 {
-    margin: 0 0 8px;
-    font-size: 32px;
+    margin: 0 0 7px;
+    font-size: 31px;
     line-height: 1.2;
-    letter-spacing: -.7px;
-    font-weight: 700;
+    letter-spacing: -.6px;
+    font-weight: 750;
   }
 
-  .subtitle {
-    color: var(--muted);
-    font-size: 15px;
-    line-height: 1.6;
-  }
-
-  .header-status {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    width: 525px;
-  }
-
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 9px 13px;
-    border-radius: 999px;
-    background: #fff;
-    border: 1px solid var(--line);
-    color: #4f534c;
-    font-size: 13px;
-    white-space: nowrap;
-  }
-
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--green);
-    box-shadow: 0 0 0 4px rgba(22,155,114,.09);
-  }
+  .subtitle { color: var(--muted); font-size: 14.5px; line-height: 1.55; }
 
   .legend {
     display: flex;
     align-items: center;
-    gap: 24px;
-    margin-top: 8px;
+    gap: 22px;
+    margin-top: 7px;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12.5px;
   }
 
-  .legend-item { display:flex; align-items:center; gap:8px; }
+  .legend-item { display: flex; align-items: center; gap: 7px; }
   .swatch {
+    display: inline-block;
     width: 15px;
     height: 12px;
     border-radius: 3px;
@@ -134,252 +100,300 @@
     border: 1.2px solid var(--green-line);
   }
   .swatch.orange { background: var(--orange-bg); border-color: var(--orange-line); }
-  .swatch.readonly { background:#fff; border: 1.2px dashed #9fa29a; }
+  .swatch.blue { background: var(--blue-bg); border-color: var(--blue-line); }
+  .swatch.readonly { background: #fff; border: 1.2px dashed #92978f; }
 
-  .layers {
-    flex: 1;
-    min-height: 0;
+  .header-status {
     display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding-top: 13px;
-    gap: 12px;
+    align-content: flex-start;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 650px;
   }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 11px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid var(--line);
+    color: #4e534b;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 0 4px rgba(20,135,101,.09);
+  }
+
+  .flow-ribbon {
+    display: grid;
+    grid-template-columns: 1.02fr 1.08fr 1.14fr 1.16fr 1.12fr 1.2fr;
+    gap: 0;
+    margin: 15px 0 2px;
+    border: 1px solid rgba(112, 152, 137, .27);
+    border-radius: 13px;
+    background: rgba(255,255,255,.72);
+    overflow: hidden;
+  }
+
+  .flow-step {
+    position: relative;
+    min-height: 63px;
+    padding: 10px 22px 9px 17px;
+    border-right: 1px solid rgba(112, 152, 137, .21);
+  }
+  .flow-step:last-child { border-right: 0; }
+  .flow-step::after {
+    content: "›";
+    position: absolute;
+    right: 6px;
+    top: 14px;
+    color: var(--green-2);
+    font-size: 24px;
+    font-weight: 700;
+  }
+  .flow-step:last-child::after { display: none; }
+  .flow-step b { display: block; color: var(--green); font-size: 13px; margin-bottom: 3px; }
+  .flow-step span { display: block; color: var(--green-dark); font-size: 11px; line-height: 1.45; }
+  .flow-step.orange b { color: var(--orange); }
+  .flow-step.orange span { color: #7d633f; }
+  .flow-step.blue b { color: var(--blue); }
+
+  .layers { display: flex; flex-direction: column; gap: 12px; margin-top: 13px; }
 
   .layer {
     position: relative;
     border-radius: 16px;
     border: 1.4px solid var(--green-line);
     background: var(--green-bg);
-    padding: 17px 20px;
+    padding: 15px 18px 14px;
   }
-
-  .layer.plain { background: #fff; }
   .layer.orange { border-color: var(--orange-line); background: var(--orange-bg); }
+  .layer.blue { border-color: var(--blue-line); background: var(--blue-bg); }
 
   .layer-title {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 20px;
-    margin-bottom: 12px;
+    gap: 18px;
+    margin-bottom: 10px;
   }
 
   .layer-title h2 {
     margin: 0;
-    font-size: 20px;
-    line-height: 1.25;
-    font-weight: 700;
     color: var(--green);
+    font-size: 19px;
+    line-height: 1.2;
+    font-weight: 730;
   }
-
   .layer.orange .layer-title h2 { color: var(--orange); }
+  .layer.blue .layer-title h2 { color: var(--blue); }
 
-  .layer-title .meta {
+  .meta {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 8px;
-    font-size: 12px;
-    color: var(--green-dark);
+    gap: 7px;
+    font-size: 11.5px;
   }
 
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
+    gap: 6px;
+    padding: 5px 9px;
     border-radius: 8px;
-    border: 1px solid rgba(105,153,133,.24);
-    background: rgba(255,255,255,.62);
+    border: 1px solid rgba(105,153,133,.25);
+    background: rgba(255,255,255,.68);
     color: var(--green-dark);
     white-space: nowrap;
   }
+  .layer.orange .chip { color: #815d30; border-color: rgba(185,121,46,.25); }
+  .layer.blue .chip { color: #38647b; border-color: rgba(60,117,144,.25); }
 
-  .chip.solid { background: #fff; }
-  .chip.warn { color: #8a6030; border-color: rgba(185,121,46,.22); background: rgba(255,255,255,.65); }
-
-  .l0 {
-    width: 930px;
-    min-height: 142px;
-    margin: 0 auto;
-    padding-top: 15px;
-    text-align: center;
-  }
-
-  .l0 h2 { justify-content: center; display:block; margin-bottom: 8px; }
-  .l0-copy {
-    max-width: 830px;
-    margin: 0 auto;
-    color: var(--green-dark);
-    font-size: 14px;
-    line-height: 1.7;
-  }
-  .l0-badges { display:flex; justify-content:center; gap:10px; margin-top:10px; }
-  .l0-badges .chip { padding:5px 10px; font-size:12px; }
-
-  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  .grid-4 { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; }
 
   .box {
-    border: 1px solid rgba(107, 161, 138, .25);
-    background: rgba(255,255,255,.78);
+    min-height: 88px;
+    padding: 11px 13px;
+    border: 1px solid rgba(107,161,138,.25);
     border-radius: 10px;
-    padding: 13px 15px;
-    min-height: 92px;
+    background: rgba(255,255,255,.82);
   }
-
-  .box h3 {
-    margin: 0 0 7px;
-    color: var(--green);
-    font-size: 15px;
-    line-height: 1.35;
-    font-weight: 700;
+  .box h3 { margin: 0 0 5px; color: var(--green); font-size: 14px; line-height: 1.3; font-weight: 720; }
+  .box p { margin: 2px 0; color: var(--green-dark); font-size: 11.5px; line-height: 1.48; }
+  .box code {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: #edf4ef;
+    color: #315f50;
+    font-size: 10.7px;
   }
+  .layer.orange .box { border-color: rgba(185,121,46,.25); }
+  .layer.orange .box h3 { color: var(--orange); }
+  .layer.orange .box p { color: #775a35; }
+  .layer.blue .box { border-color: rgba(60,117,144,.23); }
+  .layer.blue .box h3 { color: var(--blue); }
+  .layer.blue .box p { color: #3e6072; }
 
-  .box p {
-    margin: 3px 0;
-    color: var(--green-dark);
-    font-size: 12.5px;
-    line-height: 1.55;
+  .l2-grid { display: grid; grid-template-columns: 1.65fr 1fr; gap: 12px; }
+  .brain-panel {
+    padding: 11px 13px;
+    border-radius: 10px;
+    border: 1px solid rgba(107,161,138,.26);
+    background: rgba(255,255,255,.78);
   }
-
-  .l1 { min-height: 292px; }
-  .l1 .box { min-height: 101px; }
-  .l1-grid { display:grid; grid-template-columns:1.10fr .90fr; gap:12px; }
-
-  .l2 { min-height: 422px; }
-  .l2-grid { display:grid; grid-template-columns:1.58fr 1fr; gap:16px; }
-  .l2-env {
-    border:1px solid rgba(107,161,138,.28);
-    background:rgba(255,255,255,.6);
-    border-radius:12px;
-    padding:13px;
-  }
-  .brain-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:9px; }
+  .brain-panel h3 { margin: 0 0 8px; color: var(--green); font-size: 14.5px; }
+  .brain-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
   .brain {
-    border:1px solid rgba(107,161,138,.25);
-    background:#fff;
-    border-radius:8px;
-    padding:9px 11px;
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    gap:12px;
-    min-height:38px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-height: 53px;
+    padding: 7px 9px;
+    border: 1px solid rgba(107,161,138,.23);
+    border-radius: 8px;
+    background: #fff;
   }
-  .brain b { color:var(--green); font-size:13.5px; }
-  .brain span { color:var(--green-dark); font-size:11.5px; text-align:right; }
-  .brain.offline { border-style:dashed; border-color:var(--orange-line); background:#fffaf1; }
-  .brain.offline b { color:var(--orange); }
+  .brain b { color: var(--green); font-size: 12px; }
+  .brain span { color: var(--green-dark); font-size: 10.5px; line-height: 1.35; }
+  .brain.offline { border-color: var(--orange-line); background: #fffaf1; }
+  .brain.offline b { color: var(--orange); }
+  .brain.offline span { color: #805f36; }
 
-  .l2-projects {
-    border:1px solid var(--orange-line);
-    background:rgba(255,255,255,.72);
-    border-radius:12px;
-    padding:14px;
+  .project-panel {
+    padding: 11px 13px;
+    border-radius: 10px;
+    border: 1px solid var(--orange-line);
+    background: rgba(255,255,255,.78);
   }
-  .l2-projects h3 { margin:0 0 10px; color:var(--orange); font-size:16px; }
-  .project-list { display:grid; gap:7px; }
+  .project-panel h3 { margin: 0 0 8px; color: var(--orange); font-size: 14.5px; }
+  .project-list { display: grid; gap: 6px; }
   .project {
-    border:1px solid var(--orange-line);
-    background:#fff;
-    border-radius:7px;
-    padding:8px 10px;
-    font-size:12px;
-    color:#75532d;
-    display:flex;
-    justify-content:space-between;
-    gap:10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 9px;
+    border: 1px solid rgba(190,129,55,.22);
+    border-radius: 7px;
+    background: #fff;
+    color: #73512b;
+    font-size: 11px;
   }
-  .project b { color:var(--orange); }
-  .project-note {
-    margin-top:10px;
-    padding-top:9px;
-    border-top:1px dashed var(--orange-line);
-    color:#7b684e;
-    font-size:11.5px;
-    line-height:1.6;
-  }
+  .project b { color: var(--orange); font-size: 11.3px; }
+  .panel-note { margin: 8px 0 0; color: #7b6548; font-size: 10.8px; line-height: 1.48; }
 
-  .metric-row {
-    display:grid;
-    grid-template-columns:repeat(4, 1fr);
-    gap:10px;
-    margin-top:12px;
-  }
+  .metric-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 9px; }
   .metric {
-    border-radius:9px;
-    border:1px solid rgba(107,161,138,.24);
-    background:rgba(255,255,255,.68);
-    padding:10px 12px;
+    padding: 7px 10px;
+    border: 1px solid rgba(107,161,138,.22);
+    border-radius: 8px;
+    background: rgba(255,255,255,.7);
   }
-  .metric strong { display:block; color:var(--ink); font-size:18px; }
-  .metric span { color:var(--green-dark); font-size:11.5px; line-height:1.5; }
+  .metric strong { display: block; color: var(--ink); font-size: 17px; line-height: 1.1; }
+  .metric span { display: block; margin-top: 3px; color: var(--green-dark); font-size: 10.4px; line-height: 1.35; }
 
-  .l3 { min-height: 214px; }
-  .l3-grid { display:grid; grid-template-columns:1.25fr .75fr; gap:14px; }
-  .l3-list { color:var(--green-dark); font-size:13px; line-height:1.8; }
-  .guard {
-    border:1px solid rgba(107,161,138,.25);
-    border-radius:10px;
-    background:rgba(255,255,255,.74);
-    padding:13px 15px;
+  .l3-grid { display: grid; grid-template-columns: 1.42fr .82fr; gap: 11px; }
+  .list-card {
+    padding: 10px 13px;
+    border: 1px solid rgba(107,161,138,.24);
+    border-radius: 10px;
+    background: rgba(255,255,255,.78);
+    color: var(--green-dark);
+    font-size: 11.7px;
+    line-height: 1.62;
   }
-  .guard .big { color:var(--green); font-size:22px; font-weight:700; margin-bottom:6px; }
-  .guard p { margin:4px 0; color:var(--green-dark); font-size:12px; }
+  .list-card b { color: var(--green); }
+  .guard-card {
+    padding: 10px 13px;
+    border: 1px solid rgba(107,161,138,.26);
+    border-radius: 10px;
+    background: rgba(255,255,255,.84);
+  }
+  .guard-card .big { margin-bottom: 5px; color: var(--green); font-size: 21px; font-weight: 760; }
+  .guard-card p { margin: 2px 0; color: var(--green-dark); font-size: 11px; line-height: 1.46; }
 
-  .l4 { min-height: 250px; }
-  .engines { display:grid; grid-template-columns:repeat(5, 1fr); gap:10px; margin-top:12px; }
   .engine {
-    border:1px solid rgba(107,161,138,.28);
-    background:#fff;
-    border-radius:9px;
-    min-height:92px;
-    padding:12px 8px;
-    text-align:center;
+    min-height: 94px;
+    padding: 11px 8px;
+    text-align: center;
+    border: 1px solid rgba(107,161,138,.27);
+    border-radius: 10px;
+    background: #fff;
   }
-  .engine b { display:block; color:var(--green); font-size:14px; margin-bottom:5px; }
-  .engine span { display:block; color:var(--green-dark); font-size:11.5px; margin-top:4px; }
-  .engine code { font-size:12px; color:#355f50; background:#edf4ef; padding:2px 6px; border-radius:5px; }
-  .l4-note { margin-top:10px; color:var(--green-dark); font-size:11.5px; line-height:1.6; }
+  .engine b { display: block; margin-bottom: 4px; color: var(--green); font-size: 13.5px; }
+  .engine span { display: block; margin-top: 3px; color: var(--green-dark); font-size: 10.7px; line-height: 1.4; }
+  .engine code {
+    display: inline-block;
+    margin: 4px 0 2px;
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: #edf4ef;
+    color: #315f50;
+    font-size: 10.7px;
+  }
 
-  .l5 { min-height: 442px; }
-  .storage-grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin-top:12px; }
+  .infra-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 9px; }
+  .infra {
+    padding: 7px 10px;
+    border: 1px solid rgba(107,161,138,.22);
+    border-radius: 8px;
+    background: rgba(255,255,255,.7);
+    color: var(--green-dark);
+    font-size: 10.8px;
+    line-height: 1.4;
+  }
+  .infra b { color: var(--green); }
+
+  .storage-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
   .storage {
-    border:1px solid rgba(107,161,138,.28);
-    background:#fff;
-    border-radius:9px;
-    padding:12px 13px;
-    min-height:104px;
+    min-height: 112px;
+    padding: 10px 12px;
+    border: 1px solid rgba(107,161,138,.25);
+    border-radius: 10px;
+    background: #fff;
   }
-  .storage h3 { margin:0 0 6px; color:var(--green); font-size:14.5px; }
-  .storage .num { color:var(--ink); font-size:22px; font-weight:700; margin:3px 0 4px; }
-  .storage p { margin:2px 0; color:var(--green-dark); font-size:11.5px; line-height:1.55; }
+  .storage h3 { margin: 0 0 5px; color: var(--green); font-size: 13.5px; }
+  .storage .num { margin: 2px 0 3px; color: var(--ink); font-size: 20px; font-weight: 760; }
+  .storage p { margin: 2px 0; color: var(--green-dark); font-size: 10.8px; line-height: 1.45; }
+
   .l5-foot {
-    margin-top:12px;
-    padding-top:10px;
-    border-top:1px solid rgba(107,161,138,.22);
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:8px 20px;
-    color:var(--muted);
-    font-size:11.5px;
-    line-height:1.65;
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 6px 18px;
+    margin-top: 9px;
+    padding-top: 9px;
+    border-top: 1px solid rgba(107,161,138,.2);
+    color: var(--muted);
+    font-size: 10.8px;
+    line-height: 1.48;
   }
+  .l5-foot b { color: #3c463f; }
 
   .footer {
-    display:flex;
-    justify-content:space-between;
-    gap:24px;
-    padding:12px 8px 0;
-    border-top:1px solid var(--line);
-    color:#74776f;
-    font-size:11.5px;
-    line-height:1.55;
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    margin-top: 13px;
+    padding: 11px 8px 0;
+    border-top: 1px solid var(--line);
+    color: #73776f;
+    font-size: 11px;
+    line-height: 1.55;
   }
-  .footer b { color:#42463e; }
-  .footer .right { text-align:right; }
+  .footer b { color: #41473f; }
+  .footer .right { text-align: right; }
 </style>
 </head>
 <body>
@@ -387,187 +401,287 @@
   <section class="sheet">
     <header class="header">
       <div>
-        <h1>蚁巢：全量落地结构分层图</h1>
-        <div class="subtitle">依据当前源码与本机实测 · 2026-11-26 22:53 · 六层已通电 · MCP 11 工具 · 守护健康</div>
+        <h1>蚁巢：六层结构与真实链路</h1>
+        <div class="subtitle">当前源码与本机实测 · v2.2.3 · 2026-12-18 19:20 · 本地只读运行快照</div>
         <div class="legend">
-          <span class="legend-item"><i class="swatch"></i>已落盘 · 在线运行</span>
-          <span class="legend-item"><i class="swatch orange"></i>项目脑 / 离线旁路</span>
-          <span class="legend-item"><i class="swatch readonly"></i>只读投影</span>
+          <span class="legend-item"><i class="swatch"></i>在线运行 / 已落盘</span>
+          <span class="legend-item"><i class="swatch orange"></i>项目脑 / 离线或按需旁路</span>
+          <span class="legend-item"><i class="swatch blue"></i>只读观测 / 本地可视化</span>
+          <span class="legend-item"><i class="swatch readonly"></i>单向投影 / 结构展示</span>
         </div>
       </div>
       <div class="header-status">
         <span class="pill"><i class="dot"></i>degraded = false</span>
         <span class="pill"><i class="dot"></i>guard = ok</span>
-        <span class="pill">主库 227 条</span>
-        <span class="pill">5 个服务端口可达</span>
+        <span class="pill">主库 255 · 活跃 240 / 已取代 15</span>
+        <span class="pill">5 / 5 服务健康</span>
+        <span class="pill">活跃会话租约 3</span>
+        <span class="pill">open incident 0</span>
       </div>
     </header>
 
+    <div class="flow-ribbon" aria-label="真实主链路">
+      <div class="flow-step">
+        <b>Codex 会话</b>
+        <span>唯一 MCP 入口 · 11 工具 · AGENTS.md 先查后答</span>
+      </div>
+      <div class="flow-step">
+        <b>MCP 桥接</b>
+        <span>session lease · 10 秒续约 · 同进程启动 MCP</span>
+      </div>
+      <div class="flow-step">
+        <b>会话监督器</b>
+        <span>全局互斥 · 按需启停 watchdog / scheduler / 容器</span>
+      </div>
+      <div class="flow-step">
+        <b>神经编排器</b>
+        <span>门控 → 去重 → 路由 → Cortex / Guardian</span>
+      </div>
+      <div class="flow-step">
+        <b>脑区与五引擎</b>
+        <span>环境脑 + 项目脑 + 五引擎按类型受控参与</span>
+      </div>
+      <div class="flow-step blue">
+        <b>存储与观测</b>
+        <span>SQLite / Docker 卷 / 知识库 / 只读可视化</span>
+      </div>
+    </div>
+
     <div class="layers">
-      <section class="layer l0">
-        <div class="layer-title"><h2>L0 接入层 · Codex（本地编码助手）</h2></div>
-        <div class="l0-copy">
-          MCP（模型上下文协议）11 工具 = 基础 7 + 守护 4 · AGENTS.md（智能体指令）执行“先查后答”<br>
-          codex_bridge.py（协议启动器）：自检端口 → 唤醒看门狗 → 进程内启动记忆中枢
-        </div>
-        <div class="l0-badges">
-          <span class="chip solid">本地 SQLite 权威存储</span>
-          <span class="chip solid">Codex 模型推理独立于记忆存储</span>
-          <span class="chip solid">统一 MCP 入口</span>
-        </div>
-      </section>
-
-      <section class="layer l1">
+      <section class="layer">
         <div class="layer-title">
-          <h2>L1 服务与编排层 · 常驻服务 + 总大脑 Cortex</h2>
-          <div class="meta"><span class="chip solid">计划任务：Running</span><span class="chip solid">5 分钟巡检</span></div>
+          <h2>L0 接入层 · Codex → MCP 桥接 → 会话租约</h2>
+          <div class="meta">
+            <span class="chip">3 个活跃桥接进程</span>
+            <span class="chip">7 基础工具 + 4 守护工具</span>
+            <span class="chip">启动与关闭均跟随 Codex</span>
+          </div>
         </div>
-        <div class="l1-grid">
+        <div class="grid-3">
           <div class="box">
-            <h3>watchdog.ps1 · 看门狗与自愈</h3>
-            <p>单实例锁 · 登录触发 + 周期补触发 · 异常服务自动拉起</p>
-            <p>端口缺失时写 check.now，触发即时巡检</p>
+            <h3>Codex 与 AGENTS.md</h3>
+            <p>只连接 <code>neuro-brain</code> 一个 MCP；任务先 <code>neuro_recall</code>，交付后回写；用户可见名称统一为“蚁巢（AntNest Memory）”。</p>
           </div>
           <div class="box">
-            <h3>Cortex · 总大脑双循环</h3>
-            <p>循环 A：广播 → 呈递 → 验签 → RRF 倒数排名融合</p>
-            <p>循环 B：判定 → 人工审核 → COMMIT 提交落库</p>
+            <h3>codex_bridge.py</h3>
+            <p>每个会话写入独立租约并每 10 秒续约；通过 <code>Win32_Process.Create</code> 与 <code>ShowWindow=0</code> 启动监督器，避免随桥接进程的 Windows 作业对象被回收。</p>
           </div>
           <div class="box">
-            <h3>hub_runtime.py · 召回主链路</h3>
-            <p>merge_cortex 只注入独占内容 · rerank_at_exit 接反馈重排</p>
-            <p>召回结果再经 token 预算裁剪，最多返回 12 条</p>
-          </div>
-          <div class="box">
-            <h3>output_bridge.py · 回写链路</h3>
-            <p>project_cortex.py 注入项目上下文，任务结束三向同步</p>
-            <p>高风险、低置信或冲突内容升级 NEED_HUMAN</p>
+            <h3>会话监督器</h3>
+            <p>整机唯一实例；首个租约唤醒依赖，最后会话退出后保留 20 秒重连宽限，再按调度器 → 守护 → Compose → Docker Desktop 顺序收口。</p>
           </div>
         </div>
       </section>
 
-      <section class="layer l2">
+      <section class="layer">
         <div class="layer-title">
-          <h2>L2 环境脑层 · 8 个在线环境脑 + 1 个离线巩固库</h2>
-          <div class="meta"><span class="chip solid">9 个环境类数据库</span><span class="chip solid">每库 11 表</span><span class="chip warn">1 个只做离线维护</span></div>
+          <h2>L1 服务与编排层 · 按需启停 + Cortex 双循环</h2>
+          <div class="meta">
+            <span class="chip">无登录常驻计划任务</span>
+            <span class="chip">watchdog 每 5 分钟巡检</span>
+            <span class="chip">人工恢复任务保持禁用</span>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="box">
+            <h3>watchdog.ps1</h3>
+            <p>按需启动 Docker Desktop 与 Compose；从安装器配置或现有容器安全继承凭据环境变量，不记录明文；检测固定端口保留并只重建异常容器。</p>
+          </div>
+          <div class="box">
+            <h3>Cortex · 总大脑</h3>
+            <p>循环 A：广播 → 环境呈递 → 验签 → RRF 倒数排名融合。循环 B：判定 → 人工审核 → COMMIT 落库；高风险或冲突升级 <code>NEED_HUMAN</code>。</p>
+          </div>
+          <div class="box">
+            <h3>Neuro-Orchestrator</h3>
+            <p>统一承接写入、检索、纠错、维护、投影与状态；门控、去重、分层路由与 outbox 在内部完成，外部不直接连接五引擎。</p>
+          </div>
+          <div class="box">
+            <h3>hub_runtime / output_bridge</h3>
+            <p>召回融合 5 个环境脑、功能脑与项目脑的候选，按预算裁剪；输出回写经风险分级、人审队列与三向同步形成可审计闭环。</p>
+          </div>
+          <div class="box">
+            <h3>Guardian</h3>
+            <p>只读观测错误、阻塞、循环和审计信号，暴露 4 个 <code>neuro_guard_*</code> 工具；与记忆写入严格分路，当前 0 个未解决事件。</p>
+          </div>
+          <div class="box">
+            <h3>visualizer · 只读窗口</h3>
+            <p>纯标准库采集 + 本地 127.0.0.1 HTTP/SSE + Canvas；只看端口、进程、租约、文件元数据和安全分类日志，不打开 <code>memory.db</code> 或正文。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="layer orange">
+        <div class="layer-title">
+          <h2>L2 脑区层 · 8 个在线环境脑 + 1 个离线巩固脑 + 4 个项目脑</h2>
+          <div class="meta">
+            <span class="chip">功能脑开关全开</span>
+            <span class="chip">环境库独立存储 / 投影</span>
+            <span class="chip">4 个项目库隔离</span>
+          </div>
         </div>
         <div class="l2-grid">
-          <div class="l2-env">
+          <div class="brain-panel">
+            <h3>核心环境脑 + 功能脑</h3>
             <div class="brain-grid">
-              <div class="brain"><b>chat</b><span>聊天脑 · 偏好 / 反馈</span></div>
-              <div class="brain"><b>decision</b><span>决策脑 · 决策 / 实体</span></div>
-              <div class="brain"><b>exec</b><span>执行脑 · 技能 / 事实</span></div>
-              <div class="brain"><b>collect</b><span>收集脑 · 参考 / 时间</span></div>
-              <div class="brain"><b>global</b><span>全局脑 · 只读广播源</span></div>
-              <div class="brain"><b>working</b><span>工作脑 · 任务锚点</span></div>
-              <div class="brain"><b>affect</b><span>情绪脑 · 显著性信号</span></div>
-              <div class="brain"><b>metacog</b><span>元认知脑 · 审计统计</span></div>
+              <div class="brain"><b>chat</b><span>聊天 · 偏好 / 反馈</span></div>
+              <div class="brain"><b>decision</b><span>决策 · 决策 / 实体</span></div>
+              <div class="brain"><b>exec</b><span>执行 · 技能 / 事实</span></div>
+              <div class="brain"><b>collect</b><span>收集 · 参考 / 时间</span></div>
+              <div class="brain"><b>global</b><span>全局 · 广播 / 索引投影</span></div>
+              <div class="brain"><b>working</b><span>功能脑 · 任务锚点 / TTL</span></div>
+              <div class="brain"><b>affect</b><span>功能脑 · 显著性反馈</span></div>
+              <div class="brain"><b>metacog</b><span>功能脑 · 判定 / 审计统计</span></div>
               <div class="brain offline"><b>consolidate</b><span>离线巩固 · 不进 fan-out</span></div>
-              <div class="brain"><b>source of truth</b><span>主库为唯一权威源</span></div>
+              <div class="brain"><b>envs/*.db</b><span>独立 SQLite · 11 表结构</span></div>
+              <div class="brain"><b>claims()</b><span>按类型认领，避免全量广播</span></div>
+              <div class="brain"><b>不含 LLM Key</b><span>确定性门控与本地旁路照常工作</span></div>
             </div>
           </div>
-          <aside class="l2-projects">
+          <aside class="project-panel">
             <h3>L2 项目脑 · kb:{slug}</h3>
             <div class="project-list">
-              <div class="project"><b>api-microsaas-chrome</b><span>项目库</span></div>
-              <div class="project"><b>extract-api</b><span>项目库</span></div>
-              <div class="project"><b>neuro-brain</b><span>项目库</span></div>
-              <div class="project"><b>seller-monitor-extension</b><span>项目库</span></div>
+              <div class="project"><b>neuro-brain</b><span>本系统维护</span></div>
+              <div class="project"><b>api-microsaas-chrome</b><span>调研项目</span></div>
+              <div class="project"><b>extract-api</b><span>抽取端点</span></div>
+              <div class="project"><b>amazon-seller-extension</b><span>卖家工作流</span></div>
             </div>
-            <div class="project-note">
-              722 个项目节点文件 · 纯 .node.json 存储<br>
-              项目库只做隔离呈递，不复制主库事实
-            </div>
+            <p class="panel-note">项目库只做隔离呈递与溯源，不复制权威主库事实；本地词法相关性复核已开启，不调用外部模型。</p>
           </aside>
         </div>
         <div class="metric-row">
-          <div class="metric"><strong>5 + 3</strong><span>核心环境脑 + 功能脑</span></div>
-          <div class="metric"><strong>4</strong><span>项目脑 / 专业支撑</span></div>
-          <div class="metric"><strong>9</strong><span>环境类数据库</span></div>
-          <div class="metric"><strong>722</strong><span>项目节点文件</span></div>
+          <div class="metric"><strong>5</strong><span>核心环境脑</span></div>
+          <div class="metric"><strong>3 + 1</strong><span>在线功能脑 + 离线巩固</span></div>
+          <div class="metric"><strong>4</strong><span>项目脑 / kb:{slug}</span></div>
+          <div class="metric"><strong>8 + 1</strong><span>在线呈递 + 离线维护</span></div>
+          <div class="metric"><strong>990</strong><span>知识库文件（节点 / 溯源）</span></div>
         </div>
       </section>
 
-      <section class="layer l3">
+      <section class="layer">
         <div class="layer-title">
-          <h2>L3 加固与守护层 · 18 + 6 个源码文件 · 全开 · 保险栓全关</h2>
-          <div class="meta"><span class="chip solid">观察器未降级</span><span class="chip solid">机械规则诊断</span></div>
+          <h2>L3 加固与守护层 · 确定性治理全开 · 0 个未解决事件</h2>
+          <div class="meta">
+            <span class="chip">observer_degraded = false</span>
+            <span class="chip">mechanical_rules_only</span>
+            <span class="chip">llm_assisted = false</span>
+          </div>
         </div>
         <div class="l3-grid">
-          <div class="l3-list">
-            S1 快照 · S2 存活时间补跑 · S3 指纹预筛 · S5 发件箱守护 · S6 溯源回收（真实写库）<br>
-            A1 反馈 · A2 陈旧扫描 · A3 自适应去重 · A4 出口重排 · A5 人审 · A6 判定审计 · A7 拆条增强<br>
-            守护四工具：状态 / 事件 / 配置 / 受控动作；调用日志、事件去重、动作审计、白名单门控
+          <div class="list-card">
+            <b>系统加固：</b>S1 快照与回放 · S2 TTL 启动补跑 · S3 LSH 指纹预筛 · S5 发件箱守护 · S6 孤儿溯源回收<br>
+            <b>闭环增强：</b>A1 反馈 · A2 陈旧扫描 · A3 自适应去重 · A4 融合出口重排 · A5 人审队列 · A6 判定审计 · A7 保守拆条<br>
+            <b>执行边界：</b>治理动作只写审计与受控状态；高风险动作必须人审；Guardian 不写记忆、不改门控、不绕过去重。
           </div>
-          <div class="guard">
+          <div class="guard-card">
             <div class="big">guard: ok</div>
-            <p>Hindsight / lore / MemOS 探测：HTTP 200</p>
-            <p>打开事件 0 · 发件箱 pending 0 · 心跳正常</p>
-            <p>四功能脑开关均为 true，但巩固脑不进召回扇出</p>
+            <p>错误 / 阻塞 / 循环探测器均启用；协调、心跳、主动探测、锁探测与采样线程在线。</p>
+            <p>Hindsight / lore / MemOS 探针均为 HTTP 200；outbox pending 0 · need_human 0。</p>
+            <p>无 LLM Key 时只运行机械规则，不伪造模型诊断结论。</p>
           </div>
         </div>
       </section>
 
-      <section class="layer l4">
+      <section class="layer">
         <div class="layer-title">
-          <h2>L4 引擎层 · 五端口全在线 · degraded = false</h2>
-          <div class="meta"><span class="chip solid">本机回环端口</span><span class="chip solid">事实类链路可用</span></div>
+          <h2>L4 引擎层 · 五端口全健康 · 离线模型与容器化编排</h2>
+          <div class="meta">
+            <span class="chip">6 个容器健康</span>
+            <span class="chip">degraded = false</span>
+            <span class="chip">无 Key 可完整运行</span>
+          </div>
         </div>
-        <div class="engines">
-          <div class="engine"><b>Hindsight</b><span>后见引擎</span><code>8888</code></div>
-          <div class="engine"><b>lore</b><span>知识图谱引擎</span><code>8765</code></div>
-          <div class="engine"><b>MemOS</b><span>记忆操作系统</span><code>8001</code></div>
-          <div class="engine"><b>lore-kb</b><span>知识库编译层</span><span>项目节点</span></div>
-          <div class="engine"><b>Obsidian</b><span>黑曜石笔记</span><span>单向只读投影</span></div>
+        <div class="grid-5">
+          <div class="engine">
+            <b>Hindsight</b>
+            <code>127.0.0.1:8888</code>
+            <span>后见引擎 · 巩固 / 观察 / 心智模型<br>离线 ONNX + RRF</span>
+          </div>
+          <div class="engine">
+            <b>lore</b>
+            <code>127.0.0.1:8765</code>
+            <span>语义图谱 · 双时态事实<br>隔离 PostgreSQL / pgvector</span>
+          </div>
+          <div class="engine">
+            <b>MemOS</b>
+            <code>127.0.0.1:8001</code>
+            <span>记忆操作系统 · 多类型调度<br>Neo4j + Qdrant</span>
+          </div>
+          <div class="engine">
+            <b>lore-kb</b>
+            <code>离线 / 按需</code>
+            <span>项目知识节点编译<br>不占宿主常驻端口</span>
+          </div>
+          <div class="engine">
+            <b>Obsidian</b>
+            <code>只读投影</code>
+            <span>黑曜石 Markdown 外化<br>不接受反向写入</span>
+          </div>
         </div>
-        <div class="l4-note">
-          底座：Neo4j（图数据库）<b>7687</b> · Qdrant（向量数据库）<b>6333</b> · 本地多模态向量模型未装，事实类召回不受影响。
+        <div class="infra-row">
+          <div class="infra"><b>Neo4j :7687</b> · MemOS 图数据库，Bolt 只读可达性探测</div>
+          <div class="infra"><b>Qdrant :6333</b> · 向量集合底座，健康接口 HTTP 200</div>
+          <div class="infra"><b>lore-db</b> · PostgreSQL/pgvector，仅容器内部网络可达</div>
+          <div class="infra"><b>mos-embed :8010（容器内）</b> · 离线 all-MiniLM-L6-v2 / ONNX，不映射宿主端口</div>
         </div>
       </section>
 
-      <section class="layer l5">
+      <section class="layer">
         <div class="layer-title">
-          <h2>L5 存储层 · 主库 + 9 个环境类库 + 项目库 + 投影</h2>
-          <div class="meta"><span class="chip solid">主库结构稳定</span><span class="chip solid">记录总量 227</span></div>
+          <h2>L5 存储层 · 权威主库 + 隔离脑库 + 外部卷 + 单向投影</h2>
+          <div class="meta">
+            <span class="chip">主库结构稳定</span>
+            <span class="chip">6 个外部命名卷</span>
+            <span class="chip">只读可视化不读正文</span>
+          </div>
         </div>
         <div class="storage-grid">
           <div class="storage">
-            <h3>memory.db · 主库</h3>
-            <div class="num">227</div>
-            <p>活跃 218 · 压缩 4</p>
-            <p>删除 2 · 已取代 3</p>
+            <h3>memory.db · 唯一权威主库</h3>
+            <div class="num">255</div>
+            <p>活跃 240 · 已取代 15 · 非物理删除</p>
+            <p>SQLite 主文件 / WAL / SHM 合计 5.67 MB</p>
           </div>
           <div class="storage">
-            <h3>环境类库</h3>
-            <div class="num">9 × 11</div>
-            <p>8 个在线环境脑 + 1 个离线巩固库</p>
-            <p>环境库只存投影 / 独占内容</p>
+            <h3>环境脑与功能脑库</h3>
+            <div class="num">8 + 1</div>
+            <p>8 个在线环境 / 功能脑 + 1 个离线巩固</p>
+            <p>独立库与投影；功能脑开关全部启用</p>
           </div>
           <div class="storage">
-            <h3>发件箱与守护</h3>
-            <div class="num">0</div>
-            <p>outbox pending · open incident</p>
-            <p>三引擎探针均返回 HTTP 200</p>
+            <h3>项目脑与知识库</h3>
+            <div class="num">4 / 990</div>
+            <p>4 个项目脑 · 990 个知识库文件</p>
+            <p>0.97 MB 元数据范围；按项目目录隔离</p>
           </div>
           <div class="storage">
-            <h3>项目与投影</h3>
-            <div class="num">722</div>
-            <p>项目节点文件 · 4 个项目脑</p>
-            <p>Obsidian 3 个 Markdown 投影文件</p>
+            <h3>Docker 持久卷</h3>
+            <div class="num">6</div>
+            <p>Hindsight · lore-db · lore-app</p>
+            <p>Neo4j · Qdrant · MemOS 外部卷</p>
+          </div>
+          <div class="storage">
+            <h3>Obsidian 单向投影</h3>
+            <div class="num">7</div>
+            <p>7 个投影文件 · 72 KB</p>
+            <p>中枢只单向外化；禁止从目录回写记忆</p>
+          </div>
+          <div class="storage">
+            <h3>备份与运行日志</h3>
+            <div class="num">17 / 47</div>
+            <p>备份 17 个文件 · 约 1.02 MB</p>
+            <p>日志 47 个文件 · 约 11.12 MB；不含正文</p>
           </div>
         </div>
         <div class="l5-foot">
-          <span><b>记忆类型：</b>事实 211 · 决策 9 · 技能 7</span>
-          <span><b>当前状态：</b>MCP 11 工具 · 5 端口可达 · 守护正常</span>
-          <span><b>调度：</b>维护 → 审核 → 扫描 → 补跑 → 守护 → 回收 → 重放</span>
-          <span><b>边界：</b>不直接改库 · 不直接改 Obsidian · 高风险动作必须人审</span>
+          <span><b>记忆类型：</b>事实（fact）185 · 决策（decision）39 · 技能（skill）15 · 偏好（preference）8 · 反馈（feedback）3 · 实体（entity）2 · 摘要（summary）2 · 时间（temporal）1</span>
+          <span><b>调度与边界：</b>维护 → 审核 → 扫描 → 补跑 → 守护 → 回收 → 回放；不直接改库 · 不直接改 Obsidian · 密钥和隐私不落库</span>
         </div>
       </section>
     </div>
 
     <footer class="footer">
-      <div><b>读图口径：</b>绿色 = 已落盘且在线；橙色虚线 = 项目脑或离线旁路；灰色虚线 = 只读投影。编号关系体现“接入 → 召回 / 回写 → 调度治理”的职责分工。</div>
-      <div class="right"><b>数据时点：</b>2026-11-26 22:53<br>主库计数来自 `neuro_status`，项目节点来自本机知识库统计</div>
+      <div><b>读图口径：</b>颜色表达当前观测状态；箭头表达稳定职责链。实时服务和租约数量会变化，实时查看请启动本地只读可视化窗口。</div>
+      <div class="right"><b>数据时点：</b>2026-12-18 19:20（Asia/Shanghai）<br>来源：<code>neuro_status</code> · <code>neuro_guard_status</code> · 只读遥测快照</div>
     </footer>
   </section>
 </main>

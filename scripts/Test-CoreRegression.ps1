@@ -4,7 +4,7 @@
 # 命名格式：函数使用 Verb-Noun；参数和局部变量使用 PascalCase。
 # 文件目的：在无生产数据库、无外部 MCP 的 CI 环境中执行核心离线回归。
 # 主要实现逻辑：定位 Python，设置 UTF-8/PYTHONPATH，逐个运行召回、守护并发、
-#   R2 修复、强化层和守护对抗测试；任一失败立即以非零退出码结束。
+#   R2 修复、强化层、守护对抗测试和只读可视化监视器；任一失败立即以非零退出码结束。
 # 方案优势：相比完整落地验证依赖正在运行的五引擎，本套回归可在 GitHub
 #   Windows runner 上重复执行，并能覆盖本次修复最关键的相关性和跨进程竞态。
 # 输入：可选 -PythonExe 指定解释器。
@@ -63,7 +63,8 @@ $suites = @(
     @{ Name = '守护并发收敛'; Script = 'app\demo\verify_guardian_consolidation.py' },
     @{ Name = 'R2 核心修复'; Script = 'app\demo\verify_r2_fix.py' },
     @{ Name = '守护基础验收'; Script = 'app\demo\verify_guardian.py' },
-    @{ Name = '输出回写契约'; Script = 'app\demo\verify_output_bridge.py' }
+    @{ Name = '输出回写契约'; Script = 'app\demo\verify_output_bridge.py' },
+    @{ Name = '只读可视化监视器'; Script = 'visualizer\verify.py' }
 )
 
 try {

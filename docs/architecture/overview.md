@@ -13,9 +13,9 @@
 
 ## 全量落地结构快照
 
-![蚁巢全量落地结构分层图](diagrams/six-layer-structure-2026-11-26-2253.png)
+![蚁巢六层结构与真实链路](diagrams/six-layer-structure-2026-12-18.png)
 
-该图是 2026-11-26 22:53 的静态快照，展示总大脑、环境脑、功能脑、守护层、五引擎、存储层与 Codex 接入关系。图中的数量、健康状态和节点结果会随运行变化，实时状态以 `neuro_status` 与 `neuro_guard_status` 为准。
+该图是 2026-12-18 19:20 的静态快照，展示 Codex 会话租约与监督器生命周期、Cortex 双循环、环境/功能/项目脑、Guardian 加固层、五引擎、离线嵌入服务、Docker 持久卷与只读可视化链路。图中的数量、健康状态和节点结果会随运行变化，实时状态以 `neuro_status` 与 `neuro_guard_status` 为准；可编辑源文件为 [结构分层图 HTML](diagrams/six-layer-structure.html)。
 
 ---
 

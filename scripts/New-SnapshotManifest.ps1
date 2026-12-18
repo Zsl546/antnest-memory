@@ -57,7 +57,7 @@ $excludeRoots = @('.git', 'dist', 'app\data', 'app\logs', 'app\.venv', 'app\.ven
 $files = Get-ChildItem -LiteralPath $PackageRoot -Recurse -File | Where-Object {
     $relative = $_.FullName.Substring($PackageRoot.Length + 1)
         if ($relative -match '^(\.git|dist|dist-[^\\/]*)(\\|$)' -or
-            $relative -match '(^|\\)(__pycache__|\.memos|pids|logs|backups)(\\|$)' -or
+            $relative -match '(^|\\)(__pycache__|\.memos|\.runtime|pids|logs|backups)(\\|$)' -or
             $relative -match '(^|\\)[^\\/]+\.egg-info(\\|$)' -or
             $relative -match '(^|\\)\.verify_[^\\/]+_results\.json$' -or
         $_.Extension -in @('.pyc','.db','.db-wal','.db-shm','.log','.pid')) {
@@ -119,7 +119,7 @@ $state = [ordered]@{
     excludedRuntimeData = @(
         'app/data', 'app/obsidian-vault', 'app/.venv', 'app/.venvs',
         'app/.memos', 'service/logs', 'service/pids', 'service/backups',
-        'models', 'secrets'
+        'visualizer/.runtime', 'models', 'secrets'
     )
 }
 $stateJson = ($state | ConvertTo-Json -Depth 5).Replace("`r`n", "`n")

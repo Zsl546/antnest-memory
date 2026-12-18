@@ -44,7 +44,7 @@ try {
     # 生产数据目录都会让安装包不确定或泄露本机状态，因此必须在干净包层拦截。
     $forbidden = @(Get-ChildItem -LiteralPath $cleanRoot -Recurse -Force |
         Where-Object {
-            $_.FullName -match '(\\|/)(__pycache__|dist|dist-[^\\/]*|[^\\/]+\.egg-info)(\\|$)' -or
+            $_.FullName -match '(\\|/)(__pycache__|\.runtime|dist|dist-[^\\/]*|[^\\/]+\.egg-info)(\\|$)' -or
             $_.Name -match '^\.verify_.+_results\.json$'
         })
     if ($forbidden.Count -gt 0) {

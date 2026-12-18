@@ -4,7 +4,7 @@
 
 # AntNest Memory
 
-本仓库是 **蚁巢** 的源代码、文档、验证资产和 Windows 一键安装器。版本：`2.2.2`。
+本仓库是 **蚁巢** 的源代码、文档、验证资产和 Windows 一键安装器。版本：`2.2.3`。
 
 它不是个人记忆数据的备份：业务数据库、黑曜石投影、日志、缓存、备份和密钥不进入仓库。
 
@@ -29,15 +29,25 @@
 
 ## 当前结构快照
 
-![蚁巢结构分层图](docs/architecture/diagrams/six-layer-structure-2026-11-26-2253.png)
+![蚁巢六层结构与真实链路](docs/architecture/diagrams/six-layer-structure-2026-12-18.png)
 
-图片记录时间为 2026-11-26 22:53，展示当时的总大脑、环境脑、功能脑、守护层、五引擎、存储层和 Codex 接入关系。图中运行数据是时间点快照，实时状态应以 `neuro_status` 和 `neuro_guard_status` 为准。
+图片记录时间为 2026-12-18 19:20，展示当前 Codex 按需会话生命周期、MCP 桥接、总大脑双循环、8 个在线环境/功能脑、1 个离线巩固脑、4 个项目脑、五引擎、离线嵌入服务、6 个 Docker 持久卷和只读可视化观测链路。图中运行数据是时间点快照，实时状态应以 `neuro_status` 和 `neuro_guard_status` 为准；可重新生成图片的源文件为 [结构分层图 HTML](docs/architecture/diagrams/six-layer-structure.html)。
+
+## 本地实时可视化窗口
+
+仓库内置一个面向当前部署的只读观察窗口，可实时展示 MCP 接入、生命周期、治理链、五引擎、存储体积变化与新增日志安全分类，并支持历史回放和五段原理导览：
+
+```powershell
+python .\visualizer\antnest_live\launcher.py
+```
+
+Windows 也可直接双击 `visualizer\start.cmd`。窗口只绑定 `127.0.0.1`，不打开 `memory.db`、不读取记忆正文或 Obsidian 正文，也不提供启动、停止或修改蚁巢的控制接口。详细边界与自检方式见 [实时可视化监视器](visualizer/README.md)。
 
 ## 一键安装
 
 Windows 10/11 x64：
 
-1. 从 GitHub Release 下载 `antnest-memory-v2.2.2.zip`，或下载仓库 ZIP。
+1. 从 GitHub Release 下载 `antnest-memory-v2.2.3.zip`，或下载仓库 ZIP。
 2. 解压到普通目录，不要直接在 ZIP 内运行。
 3. 双击仓库根目录的 `Install-AntNest.cmd`。
 4. 同意 UAC；安装器会创建隔离环境、安装锁定依赖、准备 Neo4j/Qdrant、清理旧自动任务并合并 Codex MCP 配置。

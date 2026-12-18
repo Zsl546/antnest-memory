@@ -28,6 +28,10 @@ RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple \
       'lore-sdk[server,solo,mcp]==1.4.2' httpx==0.28.1 uvicorn \
       2>&1 | tail -20
 
+# 修正 lore-sdk 1.4.2 官方 migration 命令与自身 PostgreSQL schema 的兼容缺陷。
+COPY lore_migrate_compat.py /tmp/lore_migrate_compat.py
+RUN python /tmp/lore_migrate_compat.py && rm /tmp/lore_migrate_compat.py
+
 # 2) 预置 embedding 模型 all-MiniLM-L6-v2（4 文件 + ONNX）
 #    复用 Hindsight 同款量化模型，dim=384。构建前先执行：
 #      docker build -f docker/Dockerfile.hindsight -t neuro-hindsight-full docker/
@@ -35,6 +39,11 @@ RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple \
 #    或直接把已提取的模型目录（见构建脚本 build-images.sh）放入 docker/lore-model/
 COPY lore-model/all-MiniLM-L6-v2/ /root/.lore/models/all-MiniLM-L6-v2/
 COPY lore-model/all-MiniLM-L6-v2/ /root/.lore/models/all-MiniLM-L6-v2-code/
+# lore 启动时就绪检查使用 model.onnx；复用已下载的量化 ONNX，构建阶段不联网。
+RUN cp /root/.lore/models/all-MiniLM-L6-v2/onnx/model_quantized.onnx \
+       /root/.lore/models/all-MiniLM-L6-v2/model.onnx && \
+    cp /root/.lore/models/all-MiniLM-L6-v2/onnx/model_quantized.onnx \
+       /root/.lore/models/all-MiniLM-L6-v2-code/model.onnx
 
 EXPOSE 8765
 

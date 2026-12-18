@@ -23,7 +23,7 @@ import sys
 import time
 from pathlib import Path
 
-from session_supervisor import PROJECT_ROOT, SessionLease
+from session_supervisor import PROJECT_ROOT, SessionLease, pid_alive as _process_alive
 
 SERVICE_ROOT = Path(__file__).resolve().parent
 PORTS = (7687, 6333, 8888, 8765, 8001)
@@ -84,30 +84,16 @@ def all_up() -> bool:
 
 
 # 定义说明：
-# 注释版本：2026-11-29-v2
+# 注释版本：2026-12-16-v1
 # 类型：函数 `pid_alive`。
-# 目的：实现 `pid_alive` 对应的单一职责，供模块内或外部调用
+# 目的：判断 PID 是否存活，统一复用 session_supervisor 的 Win32 只读查询实现。
 # 输入：`pid`（int）。
 # 输出：返回类型声明为 `bool`。
-# 副作用：函数体直接调用 `subprocess.check_output`、`isinstance`、`str`；数据库、文件、网络、进程或共享状态变化取决于这些被调函数，应按调用链核对。
-# 实现：条件分支，然后异常处理或降级；关键分支和回退以函数体为准。
-# 优势：把该步骤封装成具名函数，调用方可复用稳定接口；相比长内联代码，职责更清楚，失败定位和单元测试成本更低。
+# 副作用：不修改目标进程，只查询其退出码。
+# 关键实现：旧实现解析 tasklist 的中文本地化输出，在 UTF-8 模式下会触发 UnicodeDecodeError 并误判
+# 正在运行的监督器为不存在，导致重复拉起和等待超时。复用 Win32 API 后不再依赖控制台编码。
 def pid_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    try:
-        out = subprocess.check_output(
-            ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
-            text=True,
-            stderr=DEVNULL,
-            timeout=5,
-        )
-        # Windows 子进程在极少数句柄异常时可能返回 None；先显式归一到字符串，
-        # 否则成员判断会抛出“NoneType is not iterable”，阻断整个服务自愈流程。
-        text = out if isinstance(out, str) else ""
-        return str(pid) in text and "No tasks" not in text
-    except (OSError, subprocess.SubprocessError, TypeError, ValueError):
-        return False
+    return bool(_process_alive(int(pid)))
 
 
 # 定义说明：

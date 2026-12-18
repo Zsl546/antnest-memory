@@ -71,12 +71,32 @@ $required = @(
     'app\pyproject.toml',
     'app\orchestrator\mcp_server_guardian.py',
     'app\orchestrator\brain_hub.py',
+    'app\docker\Dockerfile.hindsight',
+    'app\docker\Dockerfile.lore',
+    'app\docker\Dockerfile.mos',
+    'app\docker\docker-compose.full.yml',
+    'app\docker\lore_migrate_compat.py',
+    'app\docker\mos-embed\server.py',
     'service\codex_bridge.py',
     'service\session_supervisor.py',
-    'service\start_session_supervisor_hidden.ps1',
     'service\watchdog.ps1',
+    'service\start_session_supervisor_hidden.ps1',
     'service\start_watchdog_hidden.ps1',
     'service\verify.py',
+    'service\verify_session_lifecycle.py',
+    'visualizer\README.md',
+    'visualizer\start.cmd',
+    'visualizer\verify.py',
+    'visualizer\antnest_live\collector.py',
+    'visualizer\antnest_live\config.py',
+    'visualizer\antnest_live\launcher.py',
+    'visualizer\antnest_live\server.py',
+    'visualizer\antnest_live\topology.py',
+    'visualizer\web\index.html',
+    'visualizer\web\app.js',
+    'visualizer\web\styles.css',
+    'docs\architecture\diagrams\six-layer-structure.html',
+    'docs\architecture\diagrams\six-layer-structure-2026-12-18.png',
     'locks\hindsight.requirements.txt',
     'locks\lore.requirements.txt',
     'locks\mos.requirements.txt',
@@ -89,6 +109,83 @@ foreach ($relative in $required) {
     }
 }
 if ($errors.Count -eq 0) { Add-Ok "关键文件齐全：$($required.Count) 项" }
+
+# 生产 Docker 编排与镜像构建文件必须成套存在，避免 Dockerfile 已引用而 ZIP
+# 漏掉本地嵌入服务或迁移补丁，导致“核心代码同步、部署能力不同步”。
+$composePath = Join-Path $PackageRoot 'app\docker\docker-compose.full.yml'
+if (Test-Path -LiteralPath $composePath -PathType Leaf) {
+    $composeText = Get-Content -LiteralPath $composePath -Raw -Encoding UTF8
+    $composeMarkers = @(
+        'HINDSIGHT_API_WORKER_ID',
+        'mos_embed_server.py',
+        'lore-app-data',
+        'external: true',
+        'LORE_API_KEY_required',
+        'NEO4J_PASSWORD_required'
+    )
+    $missingMarkers = @($composeMarkers | Where-Object { $composeText -notmatch [regex]::Escape($_) })
+    if ($missingMarkers.Count -gt 0) {
+        Add-Error ("docker-compose.full.yml 缺少生产编排标记：" + ($missingMarkers -join ', '))
+    } else {
+        Add-Ok 'Docker 生产编排与离线嵌入依赖完整'
+    }
+}
+
+# Dockerfile 必须真正复制迁移兼容脚本和离线嵌入服务；只保留 Compose 标记
+# 无法防止“本机镜像可用、重新构建镜像失败”的发布偏差。
+$loreDockerfile = Join-Path $PackageRoot 'app\docker\Dockerfile.lore'
+if (Test-Path -LiteralPath $loreDockerfile -PathType Leaf) {
+    $loreText = Get-Content -LiteralPath $loreDockerfile -Raw -Encoding UTF8
+    $loreMarkers = @(
+        'lore_migrate_compat.py',
+        'model_quantized.onnx',
+        '/root/.lore/models/all-MiniLM-L6-v2/model.onnx'
+    )
+    $missingLore = @($loreMarkers | Where-Object { $loreText -notmatch [regex]::Escape($_) })
+    if ($missingLore.Count -gt 0) {
+        Add-Error ("Dockerfile.lore 缺少生产构建标记：" + ($missingLore -join ', '))
+    } else {
+        Add-Ok 'Dockerfile.lore 已包含迁移兼容与离线模型复制'
+    }
+}
+
+$mosDockerfile = Join-Path $PackageRoot 'app\docker\Dockerfile.mos'
+if (Test-Path -LiteralPath $mosDockerfile -PathType Leaf) {
+    $mosText = Get-Content -LiteralPath $mosDockerfile -Raw -Encoding UTF8
+    $mosMarkers = @(
+        'mos-embed/server.py',
+        'onnxruntime',
+        '/opt/minilm-onnx/',
+        '/opt/minilm-onnx/model.onnx'
+    )
+    $missingMos = @($mosMarkers | Where-Object { $mosText -notmatch [regex]::Escape($_) })
+    if ($missingMos.Count -gt 0) {
+        Add-Error ("Dockerfile.mos 缺少生产构建标记：" + ($missingMos -join ', '))
+    } else {
+        Add-Ok 'Dockerfile.mos 已包含离线嵌入服务与模型复制'
+    }
+}
+
+# watchdog 必须能从安装器配置或旧容器安全继承 Compose 必填凭据；
+# 两个解析分支分别对应 Neo4j 的 `neo4j/<password>` 与 Lore 的 `KEY=value`。
+$watchdogPath = Join-Path $PackageRoot 'service\watchdog.ps1'
+if (Test-Path -LiteralPath $watchdogPath -PathType Leaf) {
+    $watchdogText = Get-Content -LiteralPath $watchdogPath -Raw -Encoding UTF8
+    $watchdogMarkers = @(
+        'function Initialize-DockerComposeCredentials',
+        'NEO4J_AUTH=neo4j/*',
+        'LORE_API_KEY=*',
+        'Initialize-DockerComposeCredentials -DockerExe $docker.Source'
+    )
+    $missingWatchdog = @($watchdogMarkers | Where-Object {
+        $watchdogText -notmatch [regex]::Escape($_)
+    })
+    if ($missingWatchdog.Count -gt 0) {
+        Add-Error ("watchdog 缺少安全凭据传递逻辑：" + ($missingWatchdog -join ', '))
+    } else {
+        Add-Ok 'watchdog 安全凭据继承逻辑完整'
+    }
+}
 
 $version = (Get-Content -LiteralPath (Join-Path $PackageRoot 'VERSION') -Raw -Encoding UTF8).Trim()
 $releaseNote = Join-Path $PackageRoot ('docs\releases\notes\v' + $version + '.md')
@@ -136,7 +233,8 @@ $forbiddenDirs = @(
     'app\obsidian-vault',
     'service\logs',
     'service\pids',
-    'service\backups'
+    'service\backups',
+    'visualizer\.runtime'
 )
 foreach ($relative in $forbiddenDirs) {
     if (Test-Path -LiteralPath (Join-Path $PackageRoot $relative)) {
@@ -148,7 +246,7 @@ if ($errors.Count -eq 0) { Add-Ok '未混入数据、虚拟环境、日志或备
 $forbiddenFiles = Get-ChildItem -LiteralPath $PackageRoot -Recurse -File | Where-Object {
     $relative = $_.FullName.Substring($PackageRoot.Length + 1)
     $relative -notmatch '^(\.git|dist)(\\|$)' -and (
-        $relative -match '(^|\\)(__pycache__|\.memos|pids|logs|backups)(\\|$)' -or
+        $relative -match '(^|\\)(__pycache__|\.memos|\.runtime|pids|logs|backups)(\\|$)' -or
         $_.Extension -in @('.db','.db-wal','.db-shm','.log','.pid','.pyc')
     )
 }

@@ -20,6 +20,11 @@ Codex 启动 MCP
 每个 bridge 每 10 秒更新一次心跳。多个 Codex 窗口会共享一个监督器、一个 watchdog 和
 一个 scheduler，不会按会话重复启动整套依赖。
 
+监督器必须通过 `Win32_Process.Create`（`Win32_ProcessStartup.ShowWindow=0`）创建，不能作为
+bridge 的普通子进程启动。Codex MCP 宿主会用 Windows 作业对象管理 bridge；普通子进程会随
+该 bridge 一起被回收，而 WMI/CIM 创建的本机会话进程不继承调用方作业对象，因此
+“最后一个租约释放后再关停依赖”的判断始终由监督器自身完成。
+
 ## 关闭链路
 
 ```text
@@ -68,6 +73,10 @@ Get-CimInstance Win32_Process |
 
 ## 故障边界
 
+- 短命 MCP bridge 退出：bridge 所在作业对象只回收 bridge 自身，独立监督器继续存活，
+  并按剩余租约维持或关停依赖。
+- WMI/CIM 不可用：启动器直接失败并写 `session_supervisor.launch.log`，不回退到会随作业回收的
+  普通子进程方式；MCP 仍可进入降级模式，下一个 bridge 会再次尝试唤醒监督器。
 - Codex 被强制关闭：bridge PID 消失，监督器无需等待心跳超时即可清理租约。
 - 某个 Codex 窗口退出：其他活动租约仍存在，依赖继续服务。
 - 监督器异常退出：watchdog 与 scheduler 在心跳失效后自行退出。

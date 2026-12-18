@@ -1,0 +1,251 @@
+<!doctype html>
+<!--
+  注释版本：2026-11-29-v2
+  语言与运行环境：HTML5；由本机 Chromium/Edge 加载，只使用同源脚本、样式和本地回环 SSE。
+  命名格式：id 与类名使用 lower-kebab-case 或小驼峰语义名，数据属性使用标准 data-*。
+  文件目的：定义蚁巢只读实时监视窗口的语义骨架，包括指标带、拓扑画布、对象检查器、事件流与存储区。
+  主要实现逻辑：静态元素先提供无障碍语义和稳定选择器，app.js 再绑定事件、写入文本并按快照刷新。
+  方案优势：页面零外部资源且所有展示数据以 textContent 写入；相比模板拼接 HTML，可降低注入风险并便于离线运行。
+  输入与输出：无直接输入；浏览器渲染页面并加载 app.js；本文件不读写业务数据。
+-->
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="蚁巢（AntNest Memory）本地只读实时可视化监控窗口" />
+    <title>蚁巢 · 实时运行脉络</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="ambient ambient-one" aria-hidden="true"></div>
+    <div class="ambient ambient-two" aria-hidden="true"></div>
+
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand-block">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 64 64" role="img">
+              <path d="M32 6 54 19v26L32 58 10 45V19Z" fill="none" stroke="currentColor" stroke-width="2.5" />
+              <path d="M32 15v34M19 25l26 14M45 25 19 39" fill="none" stroke="currentColor" stroke-width="2" opacity=".65" />
+              <circle cx="32" cy="32" r="5" fill="currentColor" />
+              <circle cx="32" cy="14" r="2.5" fill="currentColor" />
+              <circle cx="46" cy="40" r="2.5" fill="currentColor" />
+              <circle cx="18" cy="40" r="2.5" fill="currentColor" />
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">
+              <h1>蚁巢</h1>
+              <span class="live-word">LIVE</span>
+              <span class="version-pill" id="versionPill">v—</span>
+            </div>
+            <p>AntNest Memory · 实时运行脉络与存储观察窗</p>
+          </div>
+        </div>
+
+        <div class="connection-block" aria-live="polite">
+          <div class="connection-row">
+            <span class="connection-dot" id="connectionDot"></span>
+            <strong id="connectionLabel">正在连接本地只读服务</strong>
+          </div>
+          <span id="healthReason">等待第一帧遥测快照…</span>
+        </div>
+
+        <div class="time-controls">
+          <button class="icon-button" id="pauseButton" type="button" title="暂停或继续实时画面">
+            <span class="button-icon" id="pauseIcon">Ⅱ</span>
+            <span id="pauseLabel">暂停画面</span>
+          </button>
+          <label class="replay-control" for="replayRange">
+            <span>历史回放</span>
+            <input id="replayRange" type="range" min="0" max="0" value="0" step="1" disabled />
+          </label>
+          <span class="replay-label" id="replayLabel">实时</span>
+          <div class="wall-clock">
+            <span id="clockDate">----</span>
+            <strong id="clockTime">--:--:--</strong>
+          </div>
+          <button class="primary-ghost" id="guideLaunchButton" type="button">原理导览</button>
+        </div>
+      </header>
+
+      <section class="metric-strip" aria-label="系统关键指标">
+        <article class="metric-card metric-health">
+          <div class="metric-head"><span>系统脉搏</span><i class="metric-glyph">✚</i></div>
+          <div class="metric-value"><strong id="healthLabel">待命</strong><span class="state-orb" id="healthOrb"></span></div>
+          <p id="healthCaption">等待只读探针完成首轮采样</p>
+        </article>
+        <article class="metric-card">
+          <div class="metric-head"><span>宿主服务</span><i class="metric-glyph">◎</i></div>
+          <div class="metric-value"><strong id="serviceMetric">— / 5</strong><small id="serviceHealthy">健康 —</small></div>
+          <div class="segmented-bar" id="serviceBars" aria-label="五个宿主服务状态"></div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-head"><span>MCP 工具面</span><i class="metric-glyph">⌘</i></div>
+          <div class="metric-value"><strong id="toolMetric">11</strong><small>单一入口</small></div>
+          <p><b>7</b> 基础工具 + <b>4</b> 守护工具</p>
+        </article>
+        <article class="metric-card">
+          <div class="metric-head"><span>活跃会话</span><i class="metric-glyph">⌁</i></div>
+          <div class="metric-value"><strong id="leaseMetric">0</strong><small>租约</small></div>
+          <p id="leaseCaption">桥接进程 — · 心跳 —</p>
+        </article>
+        <article class="metric-card metric-storage">
+          <div class="metric-head"><span>主库可观测体积</span><i class="metric-glyph">▦</i></div>
+          <div class="metric-value"><strong id="storageMetric">—</strong><small id="storageDelta">Δ 0 B</small></div>
+          <p id="storageCaption">只读文件元数据 · 不打开数据库</p>
+        </article>
+        <article class="metric-card metric-machine">
+          <div class="metric-head"><span>本机负载</span><i class="metric-glyph">∿</i></div>
+          <div class="mini-meters">
+            <div><span>CPU</span><b id="cpuMetric">—</b><i><em id="cpuBar"></em></i></div>
+            <div><span>内存</span><b id="memoryMetric">—</b><i><em id="memoryBar"></em></i></div>
+          </div>
+          <p id="machineCaption">读取 Windows 只读性能计数器</p>
+        </article>
+      </section>
+
+      <main>
+        <section class="workspace-grid">
+          <article class="glass-panel stage-panel">
+            <header class="panel-head stage-head">
+              <div>
+                <span class="eyebrow">LIVE TOPOLOGY</span>
+                <h2>系统运行全景</h2>
+                <p id="stageSubtitle">真实端口、进程、租约与文件元数据驱动；连线方向来自当前源码结构。</p>
+              </div>
+              <div class="view-switcher" role="tablist" aria-label="拓扑视图">
+                <button class="view-button active" type="button" data-view="all">运行全景</button>
+                <button class="view-button" type="button" data-view="write">写入链</button>
+                <button class="view-button" type="button" data-view="recall">检索链</button>
+                <button class="view-button" type="button" data-view="storage">存储层</button>
+              </div>
+            </header>
+
+            <div class="stage-wrap" id="stageWrap">
+              <canvas id="topologyCanvas" tabindex="0" aria-label="蚁巢系统动态拓扑，可点击节点查看详情，滚轮缩放，拖动画布"></canvas>
+              <div class="stage-scan" aria-hidden="true"></div>
+              <div class="stage-legend" aria-label="图例">
+                <span><i class="dot dot-active"></i>运行 / 健康</span>
+                <span><i class="dot dot-degraded"></i>降级 / 待确认</span>
+                <span><i class="dot dot-offline"></i>离线 / 未运行</span>
+                <span><i class="dot dot-standby"></i>按需待命</span>
+                <span><i class="line-sample"></i>结构方向</span>
+                <span><i class="spark-sample"></i>真实观测事件</span>
+              </div>
+              <div class="canvas-tip" id="canvasTip" role="status"></div>
+              <div class="zoom-controls" aria-label="画布缩放">
+                <button id="zoomOutButton" type="button" aria-label="缩小">−</button>
+                <button id="zoomResetButton" type="button" title="适应窗口">◎</button>
+                <button id="zoomInButton" type="button" aria-label="放大">＋</button>
+              </div>
+              <aside class="guide-card hidden" id="guideCard" aria-live="polite">
+                <div class="guide-topline">
+                  <span id="guideCounter">导览 1 / 5</span>
+                  <button id="guideCloseButton" type="button" aria-label="关闭导览">×</button>
+                </div>
+                <h3 id="guideTitle">工作原理</h3>
+                <p id="guideSummary"></p>
+                <ol id="guideSteps"></ol>
+                <div class="guide-note"><i></i>教学粒子为流程示意，不冒充业务实时事件</div>
+                <div class="guide-actions">
+                  <button id="guidePrevButton" type="button">上一步</button>
+                  <button id="guideNextButton" class="accent" type="button">下一步</button>
+                </div>
+              </aside>
+            </div>
+          </article>
+
+          <aside class="glass-panel inspector-panel" aria-live="polite">
+            <header class="panel-head inspector-head">
+              <div>
+                <span class="eyebrow">NODE INSPECTOR</span>
+                <h2>对象详情</h2>
+              </div>
+              <span class="inspector-state-badge" id="inspectorStateBadge">待选择</span>
+            </header>
+            <div class="inspector-scroll">
+              <div class="inspector-hero">
+                <div class="node-emblem" id="inspectorIcon">N</div>
+                <div>
+                  <h3 id="inspectorTitle">Neuro-Orchestrator</h3>
+                  <p id="inspectorSubtitle">唯一记忆中枢</p>
+                </div>
+              </div>
+              <p class="inspector-description" id="inspectorDescription">
+                点击拓扑中的任意节点，查看该对象的职责、输入、输出、存储位置与实时观测值。
+              </p>
+              <div class="live-detail-box">
+                <div class="live-detail-head">
+                  <span>实时观测</span>
+                  <b id="inspectorLiveBadge">等待快照</b>
+                </div>
+                <div class="live-chip-row" id="inspectorMetrics"></div>
+                <p id="inspectorLiveDetail">尚未收到遥测数据。</p>
+              </div>
+              <dl class="io-list">
+                <div><dt>输入</dt><dd id="inspectorInputs">—</dd></div>
+                <div><dt>输出</dt><dd id="inspectorOutputs">—</dd></div>
+                <div><dt>存储 / 状态</dt><dd id="inspectorStorage">—</dd></div>
+              </dl>
+              <div class="source-block">
+                <span class="eyebrow">SOURCE EVIDENCE</span>
+                <div class="source-chips" id="inspectorSources"></div>
+              </div>
+              <div class="privacy-note">
+                <span class="shield">◇</span>
+                <p><strong>隐私边界</strong> 此窗口不会读取记忆正文、Obsidian 正文或 SQLite 表内容，也不提供启动、停止、修改记忆等控制接口。</p>
+              </div>
+            </div>
+          </aside>
+        </section>
+
+        <section class="lower-grid">
+          <article class="glass-panel event-panel">
+            <header class="panel-head compact-head">
+              <div>
+                <span class="eyebrow">EVENT STREAM</span>
+                <h2>真实遥测与状态变化</h2>
+              </div>
+              <div class="event-filters" id="eventFilters">
+                <button type="button" class="active" data-filter="all">全部</button>
+                <button type="button" data-filter="change">状态变化</button>
+                <button type="button" data-filter="warning">仅异常</button>
+                <button type="button" data-filter="telemetry">只读探针</button>
+              </div>
+            </header>
+            <div class="event-list" id="eventList" aria-live="polite">
+              <div class="empty-state">等待第一帧遥测事件…</div>
+            </div>
+          </article>
+
+          <article class="glass-panel storage-panel">
+            <header class="panel-head compact-head">
+              <div>
+                <span class="eyebrow">STORAGE METADATA</span>
+                <h2>存储体积与变化</h2>
+              </div>
+              <span class="tiny-note" id="storageTotalLabel">宿主可观测 —</span>
+            </header>
+            <div class="storage-list" id="storageList">
+              <div class="empty-state small">等待存储元数据…</div>
+            </div>
+            <footer class="storage-footnote" id="storageFootnote">
+              只显示宿主可读取的文件大小、数量与修改时间。Docker 命名卷内部不被直接读取。
+            </footer>
+          </article>
+        </section>
+      </main>
+
+      <footer class="page-footer">
+        <span>只读本地窗口 · 127.0.0.1 · 无外部请求</span>
+        <span id="runtimeFooter">运行时路径等待发现</span>
+        <span>蚁巢 AntNest Memory · 当前版本源码结构</span>
+      </footer>
+    </div>
+
+    <noscript>此可视化窗口需要启用 JavaScript。</noscript>
+  </body>
+</html>

@@ -2,28 +2,29 @@
 # 注释版本：2026-11-29-v2
 # 语言与运行环境：YAML；由对应工具链或运行时读取，不直接执行任意代码。
 # 命名格式：键使用 snake_case；列表缩进统一两空格；外部动作和服务名保留官方标识。
-# 文件目的：扩展调度开关（第 4 个配置文件）——所有开关默认 false：不打开时系统行为与现在完全一致
+# 文件目的：扩展调度开关（当前发布版）——启用资料库采集、清洗、门控、暂存、生命周期与精选链路
 # 主要实现逻辑：按顶层键声明触发条件、服务、配置或表单字段，再由对应执行器解释。
 # 方案优势：YAML 的结构化层级适合跨平台工具读取；相比命令行脚本，配置可审查、可复现且变更差异清晰。
 # 输入与副作用：工具读取本文件后按声明创建、校验或发布资源；文件本身不保存业务数据。
 # --------------------
-# 扩展调度开关（第 4 个配置文件）——所有开关默认 false：不打开时系统行为与现在完全一致
-# 打开前请先确认：judge 凭证（DEEPSEEK_API_KEY）与资料库 client 由宿主注入，勿写入本文件
+# 扩展调度开关（当前发布版）
+# 使用本地资料库旁路，不依赖外部模型；DELETE / PROMOTE 等高风险动作仍由门控与人终审拦截。
+# 密钥只从环境变量读取，禁止写入本文件或提交到版本库。
 version: 1
 
-# ---- 逐步开关（默认全关）----
-enable_extension: true         # 总开关；2026-11-25 开，接通资料库（宿主凭证缺失时自动降级 local）
-enable_collect: false          # 采集 collector.run_once
-enable_clean: false            # 清洗 cleaner.extract_main
-enable_gate_dedup: false       # 质量门控 + 去重（确定性结构校验，不做语义裁决）
-enable_stage: false            # 暂存 store_kb.stage_item（无来源不入库）
-enable_lifecycle: false        # TTL review_once（90d 压缩 / 120d 人审候选）
-enable_curation: false         # 精选 promote_once（PROMOTE 仍须人终审）
-enable_verify: false           # 独立评估 verify_all（只读）
+# ---- 逐步开关（已启用）----
+enable_extension: true         # 总开关
+enable_collect: true           # 采集 collector.run_once
+enable_clean: true             # 清洗 cleaner.extract_main
+enable_gate_dedup: true        # 质量门控 + 去重（确定性结构校验）
+enable_stage: true             # 暂存 store_kb.stage_item（无来源不入库）
+enable_lifecycle: true         # TTL review_once（90d 压缩 / 120d 人审候选）
+enable_curation: true          # 精选 promote_once（PROMOTE 仍须人终审）
+enable_verify: true            # 独立评估 verify_all（只读）
 
 # ---- 适配器选择 ----
-backend: mcp                   # local | mcp；mcp 需宿主注入 client，否则 warning+降级 local
-judge: llm                     # 2026-11-25 接真实裁决链；密钥只从 DEEPSEEK_API_KEY 环境变量读，不落本文件
+backend: local                 # 本地旁路：复用 data/knowledge-base 本地资料库
+judge: local_bypass            # 本地旁路：不依赖外部模型；高危动作仍经 gate/人审
 judge_model: "deepseek-chat"   # 实测：deepseek-flash 在 chat/completions 端点返回空内容；deepseek-chat 输出 KEEP|0.9 可解析
 judge_base_url: "https://api.deepseek.com"
 judge_timeout: 10.0

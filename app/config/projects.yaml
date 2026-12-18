@@ -13,6 +13,15 @@ version: 1
 root_folder: "NeuroBrain项目库"       # 统一 personal space 下的根 folder（检索根）
 
 projects:
+  - slug: "neuro-brain"
+    title: "Neuro-Brain 本地系统维护与交付记录"
+    folder_node_id: "neuro-brain"
+    space_id: ""
+    subfolders:
+      raw: "原始剪藏"
+      distilled: "提炼摘要"
+      meta: "溯源清单"
+    write_acl: ["human_reviewer", "system"]
   - slug: "api-microsaas-chrome"
     title: "API微SaaS与Chrome插件_国内一人Agent落地深度调研"
     folder_node_id: "api-microsaas-chrome"   # 已建项目内持久目录 data/knowledge-base/api-microsaas-chrome/（= slug，隔离键；与 lifecycle 原回退值一致，行为不变）
@@ -33,8 +42,9 @@ projects:
       distilled: "提炼摘要"
       meta: "溯源清单"
     write_acl: ["collector", "human_reviewer"]
-  - slug: "seller-monitor-extension"
-    title: "跨境卖家浏览器工作流 Chrome 插件"
+  # 项目目录更名时保留旧 folder_node_id 以复用历史知识节点，避免迁移丢失。
+  - slug: "amazon-seller-extension"
+    title: "Amazon卖家工作流插件（Seller Central官方报表本地检查器）"
     folder_node_id: "seller-monitor-extension"
     space_id: ""
     subfolders:

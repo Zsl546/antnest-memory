@@ -1,5 +1,20 @@
 # 变更记录
 
+## 2.2.3 · 2026-12-18
+
+- 新增本地只读实时可视化监视器 `visualizer/`：纯标准库采集、127.0.0.1 HTTP/SSE、Canvas 拓扑、事件流、存储元数据、历史回放与五段原理导览；不打开 `memory.db`，不读取记忆或 Obsidian 正文。
+- 修复会话监督器被 Codex 桥接进程 Windows 作业对象连带回收的问题：改用 `Win32_Process.Create` 与隐藏窗口启动，并以 `OpenProcess + GetExitCodeProcess` 判断 PID 存活；最后一个会话退出后按序收口所有依赖。
+- 将运行目录的 `Dockerfile.lore`、`Dockerfile.mos` 生产构建步骤回灌仓库：lore 迁移兼容补丁与量化 ONNX 就绪文件、MemOS 离线嵌入依赖与 `mos-embed/server.py` 均纳入构建。
+- 将当前运行行为补齐到默认配置：工作/情绪/元认知/离线巩固功能脑开关、扩展调度本地旁路、项目脑本地词法相关性复核；不写入个人空间 ID、来源 URL 或密钥。
+- 重绘 `docs/architecture/diagrams/six-layer-structure-2026-12-18.png` 并更新 HTML 源图，记录 v2.2.3 的会话生命周期、Cortex 双循环、8+1 环境/功能脑、4 项目脑、五引擎、离线嵌入、6 个 Docker 卷与存储快照。
+- 发布与快照构建排除 `visualizer/.runtime` 浏览器缓存；发布门增加 Dockerfile 生产标记、监控器文件与架构图完整性检查。
+- 将当前运行部署的 Docker 生产增强完整回灌仓库：离线 MemOS 嵌入服务、Lore 迁移兼容补丁、持久卷、外部卷声明、Hindsight 健康检查、Lore 数据库连接与健康检查、端口映射和本地嵌入参数。
+- GitHub 仓库、Release 安装包、本机 `orchestrator`、`service`、`docker` 生产文件正式统一为逐字节一致；数据库、密钥、日志、用户配置和备份继续只保留在本机。
+- 修复 v2.2.2 安装包的 Dockerfile 已引用 `mos-embed/server.py` 与 `lore_migrate_compat.py`、但 ZIP 未包含这些文件的发布缺口。
+- Compose 的 Neo4j/Lore 凭据从写死默认值改为必填环境变量；watchdog 优先读取安装器配置，旧部署可从现有容器安全继承，不把真实密钥写入仓库。
+- 新增发布门检查 Docker 生产编排标记、离线嵌入文件、迁移补丁和 watchdog 凭据继承逻辑。
+- 新增 `2026-12-18-r1` 快照。
+
 ## 2.2.2 · 2026-12-13
 
 - 修复发布 ZIP 与快照清单依赖 PowerShell 文化排序的问题；文件顺序统一改为 .NET `StringComparer.Ordinal`。

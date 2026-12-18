@@ -120,6 +120,31 @@ def count_processes(like_pattern: str) -> int:
 
 
 # 定义说明：
+# 注释版本：2026-12-16-v1
+# 类型：函数 `check_launcher_job_isolation`。
+# 目的：防止会话监督器启动器退回普通子进程方式，导致监督器随 MCP bridge 的作业对象一起被回收。
+# 输入：无显式参数。
+# 输出：启动器使用 Win32_Process.Create + ProcessStartupInformation 时返回 True。
+# 副作用：只读启动脚本源码，不启动或修改任何进程。
+# 关键实现：同时检查 WMI 创建方法标记与旧启动方式的关键命令行；注释可以说明历史原因，
+# 真实可执行代码中不得再出现 `Start-Process -FilePath $python`。
+def check_launcher_job_isolation() -> bool:
+    """检查监督器启动脚本已采用脱离调用方作业对象的 Win32_Process.Create。"""
+    launcher = SERVICE_ROOT / "start_session_supervisor_hidden.ps1"
+    try:
+        text = launcher.read_text(encoding="utf-8-sig")
+    except OSError:
+        return False
+    required = (
+        "ClassName Win32_Process",
+        "MethodName Create",
+        "ProcessStartupInformation",
+    )
+    return all(marker in text for marker in required) and (
+        "Start-Process -FilePath $python" not in text)
+
+
+# 定义说明：
 # 注释版本：2026-11-29-v2
 # 类型：函数 `main`。
 # 目的：执行完整只读生命周期验收。 输入：无。 输出：全部通过返回 0，否则返回 1。 副作用：读状态文件、计划任务和进程表，不修改系统状态。 关键实现：既检查“应有且唯一”的组件，也检查“不应存在”的旧自动任务。
@@ -170,6 +195,9 @@ def main() -> int:
     checks.append(check(
         "会话监督器进程唯一", 1 <= supervisor_count <= 2,
         f"count={supervisor_count}"))
+    checks.append(check(
+        "监督器启动器脱离调用方作业对象", check_launcher_job_isolation(),
+        "Win32_Process.Create + ProcessStartupInformation"))
     return 0 if all(checks) else 1
 
 

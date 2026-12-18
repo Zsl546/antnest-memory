@@ -217,6 +217,65 @@ function Test-PidAlive([string]$name) {
 }
 
 # PowerShell 定义说明：
+# 注释版本：2026-12-16-v1
+# 目的：在启动 Docker Compose 前准备 NEO4J_PASSWORD 与 LORE_API_KEY 进程环境变量。
+# 输入：`DockerExe` 为已验证可用的 docker 客户端路径。
+# 输出：无返回值；只在当前进程设置两个环境变量。
+# 副作用：可能只读调用 `docker inspect`；不会打印或写入凭据内容。
+# 实现：优先使用安装器写入 config.ps1 的 NB 字段；旧部署缺少字段时，从仍存在的
+#   neuro-mos-neo4j 与 neuro-lore 容器 Config.Env 继承，避免把默认密码写进发布包。
+# 优势：发布版 Compose 可 fail-closed 要求显式凭据，同时现有部署升级时无需轮换密码。
+function Initialize-DockerComposeCredentials {
+    param([string]$DockerExe)
+
+    $neo4jPassword = [string]$NB['Neo4jPassword']
+    if (-not [string]::IsNullOrWhiteSpace($neo4jPassword)) {
+        [Environment]::SetEnvironmentVariable('NEO4J_PASSWORD', $neo4jPassword, 'Process')
+    } elseif ([string]::IsNullOrWhiteSpace($env:NEO4J_PASSWORD)) {
+        try {
+            $lines = @(& $DockerExe inspect neuro-mos-neo4j `
+                --format '{{range .Config.Env}}{{println .}}{{end}}' 2>$null)
+            if ($LASTEXITCODE -eq 0) {
+                foreach ($line in $lines) {
+                    if ($line -like 'NEO4J_AUTH=neo4j/*') {
+                        $value = $line.Substring('NEO4J_AUTH=neo4j/'.Length)
+                        if (-not [string]::IsNullOrWhiteSpace($value)) {
+                            $env:NEO4J_PASSWORD = $value
+                            break
+                        }
+                    }
+                }
+            }
+        } catch {
+            # 首次安装且旧容器不存在时允许继续，由 Compose 的必填变量检查给出明确错误。
+        }
+    }
+
+    $loreApiKey = [string]$NB['LoreApiKey']
+    if (-not [string]::IsNullOrWhiteSpace($loreApiKey)) {
+        [Environment]::SetEnvironmentVariable('LORE_API_KEY', $loreApiKey, 'Process')
+    } elseif ([string]::IsNullOrWhiteSpace($env:LORE_API_KEY)) {
+        try {
+            $lines = @(& $DockerExe inspect neuro-lore `
+                --format '{{range .Config.Env}}{{println .}}{{end}}' 2>$null)
+            if ($LASTEXITCODE -eq 0) {
+                foreach ($line in $lines) {
+                    if ($line -like 'LORE_API_KEY=*') {
+                        $value = $line.Substring('LORE_API_KEY='.Length)
+                        if (-not [string]::IsNullOrWhiteSpace($value)) {
+                            $env:LORE_API_KEY = $value
+                            break
+                        }
+                    }
+                }
+            }
+        } catch {
+            # 同上：没有旧容器时由安装器配置或 Compose 必填变量门负责兜底。
+        }
+    }
+}
+
+# PowerShell 定义说明：
 # 注释版本：2026-11-29-v2
 # 目的：执行可复用的内部或外部流程（函数 `Invoke-DockerCheck`）
 # 输入：无显式参数；可通过脚本变量或调用环境获得输入。
@@ -257,6 +316,7 @@ function Invoke-DockerCheck {
         }
         Log 'OK     Docker engine is ready'
     }
+    Initialize-DockerComposeCredentials -DockerExe $docker.Source
     $composeOutput = (& $docker.Source compose -p $NB.ComposeProject -f $NB.ComposeFile up -d 2>&1 | Out-String)
     if ($LASTEXITCODE -ne 0) {
         $summary = ($composeOutput -replace '\s+', ' ').Trim()

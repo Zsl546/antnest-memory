@@ -63,7 +63,7 @@ try {
         $candidateRelative = $_.FullName.Substring($PackageRoot.Length + 1)
         $candidateRelativeForPath = $candidateRelative.Replace('\', '/')
         $candidateRelative -notmatch '^(\.git|dist|dist-[^\\/]*)(\\|$)' -and
-        $candidateRelative -notmatch '(^|\\)(__pycache__|\.memos|pids|logs|backups)(\\|$)' -and
+        $candidateRelative -notmatch '(^|\\)(__pycache__|\.memos|\.runtime|pids|logs|backups)(\\|$)' -and
         $candidateRelative -notmatch '(^|\\)[^\\/]+\.egg-info(\\|$)' -and
         $candidateRelative -notmatch '(^|\\)\.verify_[^\\/]+_results\.json$' -and
         (-not $outputRelative -or (

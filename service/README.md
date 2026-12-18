@@ -10,7 +10,7 @@
 |---|---|
 | `config.ps1` | 唯一路径配置（项目根、JDK、Neo4j、Qdrant、任务名） |
 | `session_supervisor.py` | 全局唯一会话监督器：租约、依赖启停、最后会话收口 |
-| `start_session_supervisor_hidden.ps1` | 隐藏启动唯一监督器 |
+| `start_session_supervisor_hidden.ps1` | 通过 Win32_Process.Create 隐藏启动唯一监督器，脱离调用方作业对象 |
 | `watchdog.ps1` | 守护进程；`-Daemon` 常驻循环，每 5 分钟巡检并拉起异常服务 |
 | `start_watchdog_hidden.ps1` | 会话监督器内部使用的无窗口 watchdog 启动器 |
 | `install_service.ps1` | 清理旧自动任务，仅保留禁用的 watchdog 人工恢复定义 |
@@ -24,6 +24,8 @@
 
 - `codex_bridge.py` 为每个 MCP 连接创建独立 `leases/<id>.json`，每 10 秒续约。
 - 第一个租约触发 `session_supervisor.py`；Windows 全局互斥量保证整机只有一个监督器。
+- 监督器由 WMI/CIM 以 `ShowWindow=0` 创建，不继承 MCP bridge 的 Windows 作业对象；
+  短命 bridge 退出不会连带回收监督器，避免服务反复启停。
 - 监督器只为全部 Codex 会话共享一个 watchdog 和一个 scheduler，不再由各会话重复拉起。
 - 最后一个 bridge 退出或心跳失效后，监督器保留 20 秒重连宽限，再按
   `scheduler → watchdog → Compose 容器 → Docker Desktop` 的顺序关闭。
