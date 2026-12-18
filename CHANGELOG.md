@@ -1,5 +1,11 @@
 # 变更记录
 
+## 2.2.4 · 2026-12-18
+
+- 修复只读可视化监视器在 GitHub Windows Runner 上的跨机器测试假设：不再要求服务目录必须名为 `neuro-brain-service`，改为验证发现到的服务目录包含真实 `session_supervisor.py`；兼容本机安装层与仓库内 `service/`。
+- 保持 v2.2.3 已发布标签和 Release 资产不变；新增 `2026-12-18-r2` 快照与 `antnest-memory-v2.2.4.zip`。
+- 其余功能、数据格式、MCP 协议与 v2.2.3 相同。
+
 ## 2.2.3 · 2026-12-18
 
 - 新增本地只读实时可视化监视器 `visualizer/`：纯标准库采集、127.0.0.1 HTTP/SSE、Canvas 拓扑、事件流、存储元数据、历史回放与五段原理导览；不打开 `memory.db`，不读取记忆或 Obsidian 正文。

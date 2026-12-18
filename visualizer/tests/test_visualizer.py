@@ -92,27 +92,33 @@ class TopologyTests(unittest.TestCase):
 
 
 class ConfigTests(unittest.TestCase):
-    """验证默认发现结果指向源码仓库与显式部署，而非启动工作目录。
+    """验证默认发现结果指向源码仓库与可用服务目录，而非启动工作目录。
 
     输入：无；由 unittest 自动实例化。
     输出：路径与版本发现断言结果。
     副作用：只读 VERSION 与本机服务配置。
-    关键实现：从任意当前目录运行测试时，仍以本包所属仓库作为源码根。
+    关键实现：从任意当前目录运行测试时，仍以本包所属仓库作为源码根，并确认服务目录中
+    存在真实监督器文件；不写死本机目录名，以兼容 GitHub Runner 的仓库内 ``service/``。
     """
 
     def test_default_repo_is_package_repository(self) -> None:
-        """从任意当前目录导入时应识别本仓库并读出当前 ``VERSION``。
+        """从任意当前目录导入时应识别本仓库、版本与可用服务目录。
 
         输入：无。
         输出：断言结果。
         副作用：只读 VERSION 与可能的服务配置。
+        关键实现：验证仓库根和版本一致，并用监督器文件存在性检查服务根，避免不同机器、
+        安装目录或 CI 工作区因目录名不同而假失败。
         """
 
         config = discover_config()
         expected_version = (VISUALIZER_ROOT.parent / "VERSION").read_text(encoding="utf-8-sig").strip()
         self.assertEqual(config.repo_root, VISUALIZER_ROOT.parent.resolve())
         self.assertEqual(config.version, expected_version)
-        self.assertEqual(config.service_root.name, "neuro-brain-service")
+        self.assertTrue(
+            (config.service_root / "session_supervisor.py").is_file(),
+            f"服务目录缺少 session_supervisor.py：{config.service_root}",
+        )
 
 
 class CollectorTests(unittest.TestCase):
